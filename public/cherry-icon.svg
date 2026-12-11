@@ -1,0 +1,30 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#faf8f5"/>
+
+  <!-- Cherry stems -->
+  <path d="M250 245 C245 165 220 105 165 72"
+        fill="none" stroke="#397d76" stroke-width="16"
+        stroke-linecap="round"/>
+
+  <path d="M260 245 C270 155 310 105 365 72"
+        fill="none" stroke="#397d76" stroke-width="16"
+        stroke-linecap="round"/>
+
+  <!-- Leaf -->
+  <path d="M260 118 C300 42 385 45 400 100
+           C360 145 305 150 260 118Z"
+        fill="#397d76"/>
+
+  <!-- Left cherry -->
+  <circle cx="185" cy="310" r="105" fill="#963d50"/>
+
+  <!-- Right cherry -->
+  <circle cx="330" cy="310" r="105" fill="#b64e61"/>
+
+  <!-- Subtle highlights -->
+  <ellipse cx="145" cy="275" rx="22" ry="38"
+           fill="#ffffff" opacity=".22"/>
+  <ellipse cx="290" cy="275" rx="22" ry="38"
+           fill="#ffffff" opacity=".22"/>
+</svg>

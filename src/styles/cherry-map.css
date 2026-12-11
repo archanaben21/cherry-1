@@ -1,0 +1,390 @@
+
+/* =========================================
+   CHERRY — PERSONAL MEMORY MAP
+   Theme-aware Cherry + Aquatic design
+========================================= */
+
+.memory-map-experience {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.map-page-title {
+  margin: 0 0 18px;
+  color: var(--text-heading);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+}
+
+.memory-map-wrap {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--teal-soft);
+  box-shadow: var(--shadow);
+}
+
+.memory-map {
+  width: 100%;
+  height: 470px;
+  z-index: 1;
+}
+
+/* Cherry map markers */
+
+.cherry-map-marker {
+  background: transparent;
+  border: none;
+}
+
+.cherry-map-marker span {
+  display: block;
+  width: 19px;
+  height: 19px;
+  position: relative;
+  background: var(--cherry);
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 4px;
+  transform: rotate(-45deg);
+  box-shadow: 0 3px 9px rgba(0, 0, 0, 0.25);
+}
+
+.cherry-map-marker span::after {
+  content: '';
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  left: 4px;
+  top: 4px;
+  background: var(--blush);
+  border-radius: 50%;
+}
+
+/* Location list */
+
+.map-locations {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.map-location-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--teal);
+}
+
+.map-location-heading h3 {
+  margin: 0;
+  color: var(--text-heading);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+}
+
+.map-location-heading > span {
+  margin-left: auto;
+  padding: 6px 10px;
+  border-radius: 20px;
+  background: var(--teal-soft);
+  color: var(--teal);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Place rows */
+
+.map-location-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.map-location-row {
+  width: 100%;
+  min-height: 70px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 12px 15px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.map-location-row:hover {
+  border-color: var(--teal);
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px rgba(57, 125, 118, 0.10);
+}
+
+.map-location-icon {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--blush);
+  color: var(--cherry);
+}
+
+.map-location-copy {
+  min-width: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.map-location-copy strong {
+  color: var(--text-heading);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.map-location-copy small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.map-location-count {
+  min-width: 27px;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--teal-soft);
+  color: var(--teal);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Individual location memories */
+
+.map-back-button {
+  width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 0;
+  border: none;
+  background: transparent;
+  color: var(--teal);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.map-back-button:hover {
+  color: var(--cherry);
+}
+
+.map-memory-list {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.map-memory-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 13px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.map-memory-photo {
+  width: 94px;
+  height: 94px;
+  flex: 0 0 94px;
+  object-fit: cover;
+  border-radius: 12px;
+  background: var(--placeholder-bg);
+}
+
+.map-photo-empty {
+  display: grid;
+  place-items: center;
+  color: var(--teal);
+}
+
+.map-memory-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.map-memory-copy h4 {
+  margin: 0;
+  color: var(--text-heading);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.map-memory-copy p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.map-memory-copy > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--teal);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Empty map */
+
+.map-empty-hint {
+  position: absolute;
+  z-index: 500;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 11px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  color: var(--cherry);
+  text-align: center;
+  pointer-events: none;
+}
+
+.map-empty-hint span {
+  color: var(--text-heading);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Coordinate fields in memory form */
+
+.coordinate-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.coordinate-heading label {
+  margin: 0;
+}
+
+.coordinate-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.coordinate-fields .form-input {
+  min-width: 0;
+}
+
+/* Leaflet refinements */
+
+.leaflet-container {
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.leaflet-popup-content {
+  margin: 12px 15px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.leaflet-popup-content strong {
+  color: var(--cherry);
+  font-size: 13px;
+}
+
+.leaflet-control-zoom a {
+  color: var(--teal) !important;
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+}
+
+.leaflet-control-attribution {
+  background: var(--surface) !important;
+  color: var(--text-muted) !important;
+}
+
+/* Responsive */
+
+@media (max-width: 760px) {
+  .memory-map {
+    height: 390px;
+  }
+
+  .map-page-title {
+    font-size: 21px;
+  }
+
+  .map-memory-photo {
+    width: 78px;
+    height: 78px;
+    flex-basis: 78px;
+  }
+}
+
+@media (max-width: 480px) {
+  .memory-map {
+    height: 340px;
+  }
+
+  .map-location-row {
+    padding: 10px;
+  }
+
+  .map-memory-item {
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .map-memory-photo {
+    width: 70px;
+    height: 70px;
+    flex-basis: 70px;
+  }
+
+  .coordinate-fields {
+    grid-template-columns: 1fr;
+  }
+}

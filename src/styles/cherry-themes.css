@@ -1,0 +1,120 @@
+
+/* =========================================
+   CHERRY GLOBAL THEMES
+   Aqua Glow + Cherry Glow
+   Shared theme foundation
+========================================= */
+
+/* =========================================
+   LIGHT THEME — AQUA GLOW
+========================================= */
+
+.app-shell.theme-light {
+  --teal-soft: #e6f0ed;
+
+  /* Compatibility aliases */
+  --app-bg: var(--page-bg);
+  --app-surface: var(--surface);
+  --app-surface-soft: var(--surface-soft);
+  --app-text: var(--text);
+  --app-muted: var(--text-muted);
+  --app-border: var(--border);
+  --app-accent: var(--cherry);
+  --app-accent-soft: var(--blush);
+  --app-aquatic: var(--teal);
+  --app-aquatic-soft: var(--teal-soft);
+  --app-shadow: var(--shadow);
+
+  color: var(--text);
+  background: var(--page-bg);
+}
+
+/* =========================================
+   DARK THEME — CHERRY GLOW
+========================================= */
+
+.app-shell.theme-dark {
+  --teal-soft: #243d3a;
+
+  /* Compatibility aliases */
+  --app-bg: var(--page-bg);
+  --app-surface: var(--surface);
+  --app-surface-soft: var(--surface-soft);
+  --app-text: var(--text);
+  --app-muted: var(--text-muted);
+  --app-border: var(--border);
+  --app-accent: var(--cherry);
+  --app-accent-soft: var(--blush);
+  --app-aquatic: var(--teal);
+  --app-aquatic-soft: var(--teal-soft);
+  --app-shadow: var(--shadow);
+
+  color: var(--text);
+  background: var(--page-bg);
+}
+
+/* =========================================
+   APP FOUNDATION
+========================================= */
+
+.app-shell {
+  min-height: 100vh;
+  color: var(--text);
+  background: var(--page-bg);
+  transition:
+    background-color .25s ease,
+    color .25s ease;
+}
+
+/* Keep typography consistent */
+
+.app-shell button,
+.app-shell input,
+.app-shell textarea,
+.app-shell select,
+.app-shell option {
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* =========================================
+   ACCESSIBILITY
+========================================= */
+
+.app-shell button:focus-visible,
+.app-shell input:focus-visible,
+.app-shell textarea:focus-visible,
+.app-shell select:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 3px;
+}
+
+/* =========================================
+   DARK THEME SCROLLBARS
+========================================= */
+
+.app-shell.theme-dark {
+  scrollbar-color: var(--border) var(--page-bg);
+}
+
+/* =========================================
+   THEME TRANSITIONS
+========================================= */
+
+.app-shell .sidebar,
+.app-shell .main-area,
+.app-shell .topbar,
+.app-shell .content,
+.app-shell .memory-card,
+.app-shell .note-card,
+.app-shell .collection-card,
+.app-shell .profile-preview-card,
+.app-shell .profile-form-card,
+.app-shell .social-composer,
+.app-shell .social-post-card,
+.app-shell .cherry-settings-section {
+  transition:
+    background-color .25s ease,
+    border-color .25s ease,
+    color .25s ease,
+    box-shadow .25s ease;
+}
