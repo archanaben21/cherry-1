@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from 'react';
+
 import {
   UserRound,
   LockKeyhole,
@@ -8,31 +9,35 @@ import {
   Database,
   Info,
   ChevronRight,
-  Moon,
-  Sun,
   Heart,
   Cherry,
   LogOut,
   Check,
+  Lock,
+  Waves
 } from 'lucide-react';
 
 const PREFERENCES_KEY = 'cherry-settings';
 
 function readPreferences() {
   try {
+    const saved = JSON.parse(
+      localStorage.getItem(PREFERENCES_KEY) || '{}'
+    );
+
     return {
       likes: true,
       comments: true,
       reminders: false,
-      appearance: 'light',
-      ...JSON.parse(localStorage.getItem(PREFERENCES_KEY) || '{}'),
+      ...saved,
+      theme: saved.theme === 'aqua' ? 'aqua' : 'cherry'
     };
   } catch {
     return {
       likes: true,
       comments: true,
       reminders: false,
-      appearance: 'light',
+      theme: 'cherry'
     };
   }
 }
@@ -55,7 +60,7 @@ function SettingsRow({
   title,
   description,
   children,
-  accent = 'cherry',
+  accent = 'cherry'
 }) {
   return (
     <div className="cherry-settings-row">
@@ -82,9 +87,11 @@ export default function Settings({
   collections = [],
   onAppearanceChange,
   onLogout,
+  onLock
 }) {
   const [preferences, setPreferences] = useState(readPreferences);
 
+  // Save preferences and apply the selected theme.
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -95,20 +102,22 @@ export default function Settings({
       // Preferences remain available for this session.
     }
 
-    onAppearanceChange?.(preferences.appearance);
+    document.documentElement.dataset.theme = preferences.theme;
+
+    onAppearanceChange?.(preferences.theme);
   }, [preferences, onAppearanceChange]);
 
   function updatePreference(key, value) {
     setPreferences(previous => ({
       ...previous,
-      [key]: value,
+      [key]: value
     }));
   }
 
   function updatePrivacy(value) {
     const updated = {
       ...profile,
-      isPrivate: value,
+      isPrivate: value
     };
 
     setProfile(updated);
@@ -123,26 +132,41 @@ export default function Settings({
     }
   }
 
+  function handleLock() {
+    if (typeof onLock === 'function') {
+      onLock();
+      return;
+    }
+
+    alert('Lock is not connected yet.');
+  }
+
   function handleLogout() {
     if (typeof onLogout === 'function') {
       onLogout();
       return;
     }
 
-    alert('Logout is not connected yet. Please check App.jsx.');
+    alert('Full logout is not connected yet.');
   }
 
   return (
     <div className="cherry-settings-page">
+
+      {/* PAGE INTRO */}
+
       <div className="cherry-settings-intro">
         <span className="cherry-settings-eyebrow">
           YOUR PERSONAL SPACE
         </span>
+
         <h2>Settings</h2>
+
         <p>Make CHERRY feel like your own.</p>
       </div>
 
       {/* ACCOUNT */}
+
       <section className="cherry-settings-section">
         <div className="cherry-settings-section-heading">
           <span>ACCOUNT</span>
@@ -175,6 +199,7 @@ export default function Settings({
       </section>
 
       {/* NOTIFICATIONS */}
+
       <section className="cherry-settings-section">
         <div className="cherry-settings-section-heading">
           <span>NOTIFICATIONS</span>
@@ -222,7 +247,9 @@ export default function Settings({
       </section>
 
       {/* APPEARANCE */}
+
       <section className="cherry-settings-section">
+
         <div className="cherry-settings-section-heading">
           <span>APPEARANCE</span>
         </div>
@@ -230,67 +257,78 @@ export default function Settings({
         <SettingsRow
           icon={Palette}
           title="App appearance"
-          description="Choose your CHERRY atmosphere."
+          description="Choose between Cherry and Aqua."
         >
-          <div className="cherry-appearance-options">
-            <button
-              className={preferences.appearance === 'light' ? 'selected' : ''}
-              onClick={() => updatePreference('appearance', 'light')}
-              aria-label="Aqua Glow light appearance"
-              title="Aqua Glow"
-            >
-              <Sun size={17} />
-            </button>
-
-            <button
-              className={preferences.appearance === 'dark' ? 'selected' : ''}
-              onClick={() => updatePreference('appearance', 'dark')}
-              aria-label="Cherry Glow dark appearance"
-              title="Cherry Glow"
-            >
-              <Moon size={17} />
-            </button>
-          </div>
+          <span className="cherry-settings-version">
+            {preferences.theme === 'cherry' ? 'Cherry' : 'Aqua'}
+          </span>
         </SettingsRow>
 
-        <div className="cherry-theme-preview">
-          {preferences.appearance === 'dark' ? (
-            <>
-              <span className="cherry-theme-preview-icon cherry-glow-icon">
-                <Cherry size={21} />
-              </span>
-              <div>
-                <strong>Cherry Glow</strong>
-                <small>Deep charcoal with a soft cherry-red glow.</small>
-              </div>
-              <Check size={17} />
-            </>
-          ) : (
-            <>
-              <span className="cherry-theme-preview-icon aqua-glow-icon">
-                <Sun size={21} />
-              </span>
-              <div>
-                <strong>Aqua Glow</strong>
-                <small>Warm ivory with a fresh aquatic glow.</small>
-              </div>
-              <Check size={17} />
-            </>
-          )}
+        {/* THEME SELECTION */}
+
+        <div className="cherry-theme-switcher">
+
+          <button
+            type="button"
+            className={`cherry-theme-option cherry-option-pink ${
+              preferences.theme === 'cherry' ? 'selected' : ''
+            }`}
+            onClick={() => updatePreference('theme', 'cherry')}
+            aria-pressed={preferences.theme === 'cherry'}
+          >
+            <span className="cherry-theme-option-icon">
+              <Cherry size={21} />
+            </span>
+
+            <span className="cherry-theme-option-copy">
+              <strong>Cherry</strong>
+              <small>Warm, soft and elegant</small>
+            </span>
+
+            {preferences.theme === 'cherry' && (
+              <Check size={19} />
+            )}
+          </button>
+
+          <button
+            type="button"
+            className={`cherry-theme-option cherry-option-aqua ${
+              preferences.theme === 'aqua' ? 'selected' : ''
+            }`}
+            onClick={() => updatePreference('theme', 'aqua')}
+            aria-pressed={preferences.theme === 'aqua'}
+          >
+            <span className="cherry-theme-option-icon">
+              <Waves size={21} />
+            </span>
+
+            <span className="cherry-theme-option-copy">
+              <strong>Aqua</strong>
+              <small>Fresh, peaceful and calming</small>
+            </span>
+
+            {preferences.theme === 'aqua' && (
+              <Check size={19} />
+            )}
+          </button>
+
         </div>
 
         <p className="cherry-settings-note">
-          Your selected theme is saved on this device.
+          Your selected theme is automatically saved on this device.
         </p>
+
       </section>
 
       {/* DATA AND STORAGE */}
+
       <section className="cherry-settings-section">
         <div className="cherry-settings-section-heading">
           <span>DATA & STORAGE</span>
         </div>
 
         <div className="cherry-settings-data-grid">
+
           <div>
             <Database size={19} />
             <strong>{memories.length}</strong>
@@ -308,6 +346,7 @@ export default function Settings({
             <strong>{collections.length}</strong>
             <span>Collections</span>
           </div>
+
         </div>
 
         <p className="cherry-settings-note">
@@ -317,6 +356,7 @@ export default function Settings({
       </section>
 
       {/* ABOUT */}
+
       <section className="cherry-settings-section">
         <div className="cherry-settings-section-heading">
           <span>ABOUT</span>
@@ -328,12 +368,16 @@ export default function Settings({
           description="A personal space for the things that matter."
           accent="teal"
         >
-          <span className="cherry-settings-version">v1.0</span>
+          <span className="cherry-settings-version">
+            v1.0
+          </span>
         </SettingsRow>
       </section>
 
-      {/* LOGOUT */}
+      {/* SESSION */}
+
       <section className="cherry-logout-section">
+
         <div className="cherry-settings-section-heading">
           <span>SESSION</span>
         </div>
@@ -341,31 +385,53 @@ export default function Settings({
         <button
           type="button"
           className="cherry-logout-button"
+          onClick={handleLock}
+        >
+          <span className="cherry-logout-icon">
+            <Lock size={19} />
+          </span>
+
+          <span>
+            <strong>Lock CHERRY</strong>
+            <small>Return to your PIN unlock screen.</small>
+          </span>
+
+          <ChevronRight size={19} />
+        </button>
+
+        <button
+          type="button"
+          className="cherry-logout-button"
           onClick={handleLogout}
+          style={{ marginTop: '12px' }}
         >
           <span className="cherry-logout-icon">
             <LogOut size={19} />
           </span>
 
           <span>
-            <strong>Log Out</strong>
-            <small>Leave CHERRY on this device.</small>
+            <strong>Full Logout</strong>
+            <small>End your account session on this device.</small>
           </span>
 
           <ChevronRight size={19} />
         </button>
 
         <p className="cherry-settings-note">
-          Logging out will not delete your memories, notes,
+          Neither action deletes your saved memories, notes,
           collections, photos or profile.
         </p>
+
       </section>
+
+      {/* FOOTER */}
 
       <div className="cherry-settings-footer">
         <Cherry size={22} />
         <strong>CHERRY</strong>
         <span>A PERSONAL COLLECTION OF LIFE.</span>
       </div>
+
     </div>
   );
 }

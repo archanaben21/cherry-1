@@ -1,33 +1,72 @@
 
 import { useEffect, useState } from 'react';
 import {
-  Heart,
-  MessageCircle,
   X,
   Image as ImageIcon,
   Images,
   Plus,
+  Trash2,
 } from 'lucide-react';
 
-import {
-  getSocialPosts,
-  subscribeToSocialPosts,
-} from '../services/socialPosts';
+import { profilePostsService } from '../services/profilePosts';
 
-export default function ProfilePosts({ onAddPost }) {
-  const [posts, setPosts] = useState(getSocialPosts);
+export default function ProfilePosts({
+  ownerId,
+  onAddPost,
+  refreshTrigger = 0,
+}) {
+  const [posts, setPosts] = useState([]);
   const [selectedPost, setSelectedPost] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState('');
 
+  // Load private profile posts.
   useEffect(() => {
-    return subscribeToSocialPosts(updatedPosts => {
-      setPosts(updatedPosts);
-      setSelectedPost(current =>
-        current
-          ? updatedPosts.find(post => post.id === current.id) || null
-          : null
-      );
-    });
-  }, []);
+    let active = true;
+    const imageUrls = [];
+
+    async function loadPosts() {
+      if (!ownerId) {
+        setPosts([]);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setNotice('');
+
+        const savedPosts = await profilePostsService.getAll(ownerId);
+
+        if (!active) return;
+
+        const preparedPosts = savedPosts.map(post => {
+          const photoUrl = URL.createObjectURL(post.photo);
+          imageUrls.push(photoUrl);
+
+          return {
+            ...post,
+            photoUrl,
+          };
+        });
+
+        setPosts(preparedPosts);
+      } catch (error) {
+        if (active) {
+          setNotice(error.message || 'Could not load private posts.');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadPosts();
+
+    return () => {
+      active = false;
+      imageUrls.forEach(url => URL.revokeObjectURL(url));
+    };
+  }, [ownerId, refreshTrigger]);
 
   const sortedPosts = [...posts].sort(
     (a, b) =>
@@ -36,11 +75,6 @@ export default function ProfilePosts({ onAddPost }) {
   );
 
   const photoPosts = sortedPosts.filter(post => post.photo);
-
-  const totalLikes = posts.reduce(
-    (total, post) => total + (post.likes || []).length,
-    0
-  );
 
   function formatDate(timestamp) {
     const date = new Date(timestamp || Date.now());
@@ -58,6 +92,7 @@ export default function ProfilePosts({ onAddPost }) {
     setSelectedPost(null);
   }
 
+  // Close the selected post with Escape.
   useEffect(() => {
     if (!selectedPost) return;
 
@@ -72,8 +107,36 @@ export default function ProfilePosts({ onAddPost }) {
     };
   }, [selectedPost]);
 
+  // Delete a private post.
+  async function deletePost(post) {
+    if (!window.confirm('Delete this private post?')) return;
+
+    try {
+      const deleted = await profilePostsService.delete(
+        ownerId,
+        post.id
+      );
+
+      if (!deleted) {
+        setNotice('This post could not be found.');
+        return;
+      }
+
+      setPosts(current =>
+        current.filter(item => item.id !== post.id)
+      );
+
+      setSelectedPost(null);
+      setNotice('Private post deleted.');
+    } catch (error) {
+      setNotice(error.message || 'Could not delete this post.');
+    }
+  }
+
   return (
     <section className="cherry-profile-posts">
+
+      {/* HEADING */}
       <div className="cherry-posts-heading">
         <div>
           <span className="cherry-posts-eyebrow">
@@ -82,7 +145,7 @@ export default function ProfilePosts({ onAddPost }) {
 
           <h2>My posts</h2>
 
-          <p>Your photos, thoughts and little moments.</p>
+          <p>Your private photos, thoughts and little moments.</p>
         </div>
 
         <div className="cherry-posts-heading-actions">
@@ -90,8 +153,8 @@ export default function ProfilePosts({ onAddPost }) {
             type="button"
             className="cherry-add-post-button"
             onClick={onAddPost}
-            aria-label="Create a new post"
-            title="Create a new post"
+            aria-label="Add a private post"
+            title="Add a private post"
           >
             <Plus size={22} strokeWidth={2.2} />
           </button>
@@ -103,6 +166,7 @@ export default function ProfilePosts({ onAddPost }) {
         </div>
       </div>
 
+      {/* PRIVATE POST STATS */}
       <div className="cherry-profile-stats">
         <div className="cherry-profile-stat">
           <strong>{posts.length}</strong>
@@ -115,14 +179,35 @@ export default function ProfilePosts({ onAddPost }) {
         </div>
 
         <div className="cherry-profile-stat">
-          <strong>{totalLikes}</strong>
-          <span>Likes</span>
+          <strong>Private</strong>
+          <span>Visibility</span>
         </div>
       </div>
 
       <div className="cherry-posts-divider" />
 
-      {sortedPosts.length === 0 ? (
+      {/* NOTICES */}
+      {notice && (
+        <div className="social-notice">
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice('')}
+            aria-label="Dismiss"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
+      {/* LOADING */}
+      {loading ? (
+        <div className="cherry-profile-empty">
+          <p>Loading your private posts...</p>
+        </div>
+      ) : sortedPosts.length === 0 ? (
+
+        /* EMPTY STATE */
         <div className="cherry-profile-empty">
           <div className="cherry-profile-empty-icon">
             <ImageIcon size={30} />
@@ -131,11 +216,14 @@ export default function ProfilePosts({ onAddPost }) {
           <h3>Your collection starts here</h3>
 
           <p>
-            Share your first photo or thought using the + button.
+            Add your first private photo using the + button.
             It will appear here automatically.
           </p>
         </div>
+
       ) : (
+
+        /* PRIVATE PHOTO GRID */
         <div className="cherry-profile-grid">
           {sortedPosts.map(post => (
             <button
@@ -145,12 +233,12 @@ export default function ProfilePosts({ onAddPost }) {
                 post.photo ? 'has-photo' : 'text-post'
               }`}
               onClick={() => setSelectedPost(post)}
-              aria-label="Open your post"
+              aria-label="Open your private post"
             >
-              {post.photo ? (
+              {post.photoUrl ? (
                 <img
-                  src={post.photo}
-                  alt={post.caption || 'Your photo'}
+                  src={post.photoUrl}
+                  alt={post.caption || 'Your private photo'}
                   loading="lazy"
                 />
               ) : (
@@ -160,21 +248,14 @@ export default function ProfilePosts({ onAddPost }) {
               )}
 
               <span className="cherry-grid-overlay">
-                <span>
-                  <Heart size={17} fill="white" />
-                  {(post.likes || []).length}
-                </span>
-
-                <span>
-                  <MessageCircle size={17} />
-                  {(post.comments || []).length}
-                </span>
+                <span>Open post</span>
               </span>
             </button>
           ))}
         </div>
       )}
 
+      {/* POST DETAILS */}
       {selectedPost && (
         <div
           className="cherry-post-modal-backdrop"
@@ -188,7 +269,7 @@ export default function ProfilePosts({ onAddPost }) {
             className="cherry-post-modal"
             role="dialog"
             aria-modal="true"
-            aria-label="Post details"
+            aria-label="Private post details"
           >
             <button
               type="button"
@@ -201,22 +282,20 @@ export default function ProfilePosts({ onAddPost }) {
 
             <div className="cherry-post-modal-header">
               <div className="cherry-post-modal-avatar">
-                {(selectedPost.author || 'You')
-                  .charAt(0)
-                  .toUpperCase()}
+                You
               </div>
 
               <div>
-                <strong>{selectedPost.author || 'You'}</strong>
+                <strong>Your private post</strong>
                 <span>{formatDate(selectedPost.createdAt)}</span>
               </div>
             </div>
 
-            {selectedPost.photo && (
+            {selectedPost.photoUrl && (
               <div className="cherry-post-modal-image">
                 <img
-                  src={selectedPost.photo}
-                  alt={selectedPost.caption || 'Your post'}
+                  src={selectedPost.photoUrl}
+                  alt={selectedPost.caption || 'Your private post'}
                 />
               </div>
             )}
@@ -229,19 +308,26 @@ export default function ProfilePosts({ onAddPost }) {
 
             <div className="cherry-post-modal-stats">
               <span>
-                <Heart size={17} />
-                {(selectedPost.likes || []).length} likes
-              </span>
-
-              <span>
-                <MessageCircle size={17} />
-                {(selectedPost.comments || []).length} comments
+                <ImageIcon size={17} />
+                Private photo
               </span>
             </div>
+
+            <button
+              type="button"
+              className="social-delete-button"
+              onClick={() => deletePost(selectedPost)}
+              aria-label="Delete private post"
+              title="Delete private post"
+            >
+              <Trash2 size={17} />
+              Delete post
+            </button>
           </article>
         </div>
       )}
 
+      {/* EXISTING CHERRY PROFILE STYLING */}
       <style>{`
         .cherry-profile-posts {
           width: 100%;
@@ -277,16 +363,12 @@ export default function ProfilePosts({ onAddPost }) {
           color: #fff;
           cursor: pointer;
           box-shadow: 0 4px 12px rgba(150, 61, 80, 0.18);
-          transition:
-            transform 0.2s ease,
-            background 0.2s ease,
-            box-shadow 0.2s ease;
+          transition: transform .2s ease, background .2s ease;
         }
 
         .cherry-add-post-button:hover {
           background: #7f3042;
           transform: translateY(-2px);
-          box-shadow: 0 6px 16px rgba(150, 61, 80, 0.25);
         }
 
         .cherry-add-post-button:focus-visible {
@@ -408,7 +490,6 @@ export default function ProfilePosts({ onAddPost }) {
           display: flex;
           align-items: center;
           justify-content: center;
-          gap: 15px;
           background: rgba(35, 32, 30, .48);
           color: white;
           opacity: 0;
@@ -418,14 +499,6 @@ export default function ProfilePosts({ onAddPost }) {
         .cherry-profile-grid-item:hover .cherry-grid-overlay,
         .cherry-profile-grid-item:focus-visible .cherry-grid-overlay {
           opacity: 1;
-        }
-
-        .cherry-grid-overlay span {
-          display: flex;
-          align-items: center;
-          gap: 5px;
-          font-size: 12px;
-          font-weight: 700;
         }
 
         .cherry-profile-empty {
@@ -459,12 +532,6 @@ export default function ProfilePosts({ onAddPost }) {
           color: #898078;
           font-size: 13px;
           line-height: 1.65;
-        }
-
-        .cherry-profile-grid {
-          display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 10px;
         }
 
         .cherry-post-modal-backdrop {
@@ -526,7 +593,7 @@ export default function ProfilePosts({ onAddPost }) {
           border-radius: 50%;
           background: #f7e9eb;
           color: #963d50;
-          font-size: 16px;
+          font-size: 14px;
           font-weight: 700;
         }
 
@@ -610,10 +677,6 @@ export default function ProfilePosts({ onAddPost }) {
             inset: auto 0 0;
             padding: 7px 2px;
             background: linear-gradient(transparent, rgba(35, 32, 30, .55));
-          }
-
-          .cherry-grid-overlay span {
-            font-size: 10px;
           }
 
           .cherry-add-post-button {

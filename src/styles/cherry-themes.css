@@ -1,120 +1,200 @@
 
 /* =========================================
-   CHERRY GLOBAL THEMES
-   Aqua Glow + Cherry Glow
-   Shared theme foundation
+   CHERRY APP - TWO THEME DESIGN SYSTEM
+   Soft Cherry + Soft Aqua
 ========================================= */
 
-/* =========================================
-   LIGHT THEME — AQUA GLOW
-========================================= */
+/* 1. DEFAULT THEME: CHERRY */
 
-.app-shell.theme-light {
-  --teal-soft: #e6f0ed;
+:root,
+[data-theme="cherry"] {
+  color-scheme: light;
 
-  /* Compatibility aliases */
-  --app-bg: var(--page-bg);
-  --app-surface: var(--surface);
-  --app-surface-soft: var(--surface-soft);
-  --app-text: var(--text);
-  --app-muted: var(--text-muted);
-  --app-border: var(--border);
-  --app-accent: var(--cherry);
-  --app-accent-soft: var(--blush);
-  --app-aquatic: var(--teal);
-  --app-aquatic-soft: var(--teal-soft);
-  --app-shadow: var(--shadow);
+  --primary: #985568;
+  --primary-hover: #814456;
+  --secondary: #C58B99;
+  --accent: #F0DDE2;
 
-  color: var(--text);
-  background: var(--page-bg);
+  --bg: #FBF7F5;
+  --surface: #FFFFFF;
+  --surface-alt: #F8EEEE;
+
+  --border: #EBDDE0;
+
+  --text: #393238;
+  --text-muted: #81757A;
+
+  --success: #6F967A;
+  --danger: #B75C65;
+
+  --shadow: 0 4px 18px rgba(90, 50, 60, 0.06);
+  --shadow-hover: 0 8px 24px rgba(90, 50, 60, 0.10);
 }
 
-/* =========================================
-   DARK THEME — CHERRY GLOW
-========================================= */
+/* 2. ALTERNATIVE THEME: AQUA */
 
-.app-shell.theme-dark {
-  --teal-soft: #243d3a;
+[data-theme="aqua"] {
+  color-scheme: light;
 
-  /* Compatibility aliases */
-  --app-bg: var(--page-bg);
-  --app-surface: var(--surface);
-  --app-surface-soft: var(--surface-soft);
-  --app-text: var(--text);
-  --app-muted: var(--text-muted);
-  --app-border: var(--border);
-  --app-accent: var(--cherry);
-  --app-accent-soft: var(--blush);
-  --app-aquatic: var(--teal);
-  --app-aquatic-soft: var(--teal-soft);
-  --app-shadow: var(--shadow);
+  --primary: #548E89;
+  --primary-hover: #417771;
+  --secondary: #8FBDB5;
+  --accent: #D9ECE7;
 
-  color: var(--text);
-  background: var(--page-bg);
+  --bg: #F5FAF8;
+  --surface: #FFFFFF;
+  --surface-alt: #EDF6F3;
+
+  --border: #DCEAE6;
+
+  --text: #344542;
+  --text-muted: #778A85;
+
+  --success: #6D9A7D;
+  --danger: #BB7777;
+
+  --shadow: 0 4px 18px rgba(50, 100, 90, 0.06);
+  --shadow-hover: 0 8px 24px rgba(50, 100, 90, 0.10);
 }
 
-/* =========================================
-   APP FOUNDATION
-========================================= */
+/* 3. SHARED DESIGN TOKENS */
 
-.app-shell {
-  min-height: 100vh;
+:root {
+  --font-heading: 'Playfair Display', Georgia, serif;
+  --font-body: 'Inter', Arial, sans-serif;
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --transition: 0.25s ease;
+}
+
+/* 4. GLOBAL STYLES */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
   color: var(--text);
-  background: var(--page-bg);
+  font-family: var(--font-body);
   transition:
-    background-color .25s ease,
-    color .25s ease;
+    background var(--transition),
+    color var(--transition);
 }
 
-/* Keep typography consistent */
-
-.app-shell button,
-.app-shell input,
-.app-shell textarea,
-.app-shell select,
-.app-shell option {
-  font-family: Arial, Helvetica, sans-serif;
+h1, h2, h3, h4 {
+  font-family: var(--font-heading);
+  color: var(--text);
 }
 
-/* =========================================
-   ACCESSIBILITY
-========================================= */
+/* 5. COMMON COMPONENTS */
 
-.app-shell button:focus-visible,
-.app-shell input:focus-visible,
-.app-shell textarea:focus-visible,
-.app-shell select:focus-visible {
-  outline: 2px solid var(--teal);
-  outline-offset: 3px;
+.cherry-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+  transition: var(--transition);
 }
 
-/* =========================================
-   DARK THEME SCROLLBARS
-========================================= */
-
-.app-shell.theme-dark {
-  scrollbar-color: var(--border) var(--page-bg);
+.cherry-card:hover {
+  box-shadow: var(--shadow-hover);
 }
 
-/* =========================================
-   THEME TRANSITIONS
-========================================= */
+.cherry-button-primary {
+  background: var(--primary);
+  color: #FFFFFF;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 11px 20px;
+  font-family: var(--font-body);
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+}
 
-.app-shell .sidebar,
-.app-shell .main-area,
-.app-shell .topbar,
-.app-shell .content,
-.app-shell .memory-card,
-.app-shell .note-card,
-.app-shell .collection-card,
-.app-shell .profile-preview-card,
-.app-shell .profile-form-card,
-.app-shell .social-composer,
-.app-shell .social-post-card,
-.app-shell .cherry-settings-section {
-  transition:
-    background-color .25s ease,
-    border-color .25s ease,
-    color .25s ease,
-    box-shadow .25s ease;
+.cherry-button-primary:hover {
+  background: var(--primary-hover);
+}
+
+.cherry-button-secondary {
+  background: var(--accent);
+  color: var(--primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 11px 20px;
+  cursor: pointer;
+}
+
+.cherry-input {
+  width: 100%;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  font-family: var(--font-body);
+}
+
+.cherry-input:focus {
+  outline: 2px solid var(--secondary);
+  outline-offset: 2px;
+}
+
+.cherry-muted {
+  color: var(--text-muted);
+}
+
+.cherry-sidebar {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.cherry-nav-active {
+  background: var(--accent);
+  color: var(--primary);
+  border-radius: var(--radius-sm);
+}
+
+
+.theme-switcher {
+  display: flex;
+  gap: 12px;
+  padding: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  width: fit-content;
+}
+
+.theme-switcher button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.theme-switcher button.selected {
+  background: var(--primary);
+  color: #FFFFFF;
+  box-shadow: var(--shadow);
 }
