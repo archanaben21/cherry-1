@@ -2,6 +2,7 @@
 import { db } from '../database/db';
 
 import {
+  getLocalMasterKeyRecordKey,
   prepareRestoredMasterKeyRecord
 } from './localKeyService';
 
@@ -13,7 +14,6 @@ const BACKUP_ALGORITHM = 'AES-256-GCM';
 const KEY_DERIVATION = 'HKDF-SHA-256';
 const BACKUP_CONTEXT = 'CHERRY-BACKUP-ENCRYPTION-V1';
 
-const MASTER_KEY_RECORD = 'cherry-local-master-key-v1';
 
 const STORE_NAMES = [
   'memories',
@@ -256,7 +256,7 @@ function validateBackupData(data) {
   }
 
   const masterRecord = meta.find(
-    record => record.key === MASTER_KEY_RECORD
+    record => record.key === getLocalMasterKeyRecordKey(data.ownerId)
   );
 
   if (
@@ -387,7 +387,7 @@ function validateUniqueIds(records, storeName) {
  * Destination must contain no user data.
  * Its only permitted appMeta entry is its own master-key record.
  */
-async function ensureDatabaseReadyForRestore() {
+async function ensureDatabaseReadyForRestore(ownerId) {
   for (const storeName of STORE_NAMES) {
     const count = await db.table(storeName).count();
 
@@ -402,7 +402,7 @@ async function ensureDatabaseReadyForRestore() {
 
   if (
     metadata.length !== 1 ||
-    metadata[0]?.key !== MASTER_KEY_RECORD
+    metadata[0]?.key !== getLocalMasterKeyRecordKey(ownerId)
   ) {
     throw new Error(
       'Restore requires a newly configured device with only its own master-key record in appMeta. Existing data and metadata will not be overwritten.'
@@ -457,16 +457,17 @@ export async function restoreEncryptedBackup(
   // Prepare the original master key for the destination PIN.
   // This also verifies the original recovery key.
   const sourceMasterRecord = data.stores.appMeta.find(
-    record => record.key === MASTER_KEY_RECORD
+    record => record.key === getLocalMasterKeyRecordKey(destinationOwnerId)
   );
 
   const preparedMasterKey = await prepareRestoredMasterKeyRecord(
     sourceMasterRecord,
     recoveryKey,
-    destinationPin
+    destinationPin,
+    destinationOwnerId
   );
 
-  await ensureDatabaseReadyForRestore();
+  await ensureDatabaseReadyForRestore(destinationOwnerId);
 
   // Replace the destination master-key record with the rewrapped
   // source key, and restore all other data in one transaction.
@@ -491,7 +492,7 @@ export async function restoreEncryptedBackup(
 
     if (
       currentMeta.length !== 1 ||
-      currentMeta[0]?.key !== MASTER_KEY_RECORD
+      currentMeta[0]?.key !== getLocalMasterKeyRecordKey(destinationOwnerId)
     ) {
       throw new Error(
         'Destination metadata changed during restore. Nothing was restored.'
@@ -513,7 +514,7 @@ export async function restoreEncryptedBackup(
     // Restore remaining backup metadata without copying the
     // source device's old PIN-wrapped master-key record.
     const remainingMetadata = data.stores.appMeta.filter(
-      record => record.key !== MASTER_KEY_RECORD
+      record => record.key !== getLocalMasterKeyRecordKey(destinationOwnerId)
     );
 
     if (remainingMetadata.length) {

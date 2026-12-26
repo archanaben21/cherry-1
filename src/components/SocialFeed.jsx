@@ -251,17 +251,12 @@ export default function SocialFeed({
     event.target.value = '';
   }
 
-  // Every new post requires a photo and a title.
+  // A post can be text only or include an optional photo.
   async function createPost() {
     if (photoPreparing) return;
 
-    if (!photo) {
-      setNotice('Please add a photo first.');
-      return;
-    }
-
     if (!title.trim()) {
-      setNotice('Please add a title for your photo.');
+      setNotice('Write something for your post first.');
       return;
     }
 
@@ -281,7 +276,7 @@ export default function SocialFeed({
       setTitle('');
       setPhoto('');
       setComposerOpen(false);
-      setNotice('Your moment has been shared!');
+      setNotice('Your post has been shared!');
     }
   }
 
@@ -439,15 +434,15 @@ export default function SocialFeed({
           <h3 className="social-post-title">{postTitle}</h3>
         )}
 
-        <div className="social-post-image">
-          {postPhoto && (
+        {postPhoto && (
+          <div className="social-post-image">
             <img
               src={postPhoto}
-              alt={postTitle || 'Shared moment'}
+              alt={postTitle || 'Post photo'}
               loading="lazy"
             />
-          )}
-        </div>
+          </div>
+        )}
 
         <div className="cherry-post-actions">
           <button
@@ -557,7 +552,7 @@ export default function SocialFeed({
         <>
           {socialLoading ? (
             <div className="social-empty">
-              <p>Loading your encrypted moments...</p>
+              <p>Loading your encrypted posts...</p>
             </div>
           ) : (
             <>
@@ -566,7 +561,7 @@ export default function SocialFeed({
                 onClick={() => setComposerOpen(open => !open)}
                 aria-expanded={composerOpen}
               >
-                <span>Share a moment ♥</span>
+                <span>{composerOpen ? 'Close post composer' : 'Create a post'}</span>
                 <ChevronDown
                   size={18}
                   className={composerOpen ? 'rotated' : ''}
@@ -576,26 +571,26 @@ export default function SocialFeed({
               {composerOpen && (
                 <section className="social-composer">
                   <div className="social-composer-heading">
-                    <h2>Share a moment <span>♥</span></h2>
-                    <p>Every little moment deserves a place.</p>
+                    <h2>Create a post</h2>
+                    <p>Write a post and add a photo if you like.</p>
                   </div>
 
                   <div className="social-composer-header">
                     {renderAvatar(profile?.photo, displayName)}
                     <div className="social-composer-user">
                       <strong>{displayName}</strong>
-                      <span>Creating a little memory</span>
+                      <span>Posting to Friends</span>
                     </div>
                   </div>
 
-                  <input
+                  <textarea
                     ref={composerRef}
-                    type="text"
                     className="social-title-input"
                     value={title}
                     onChange={event => setTitle(event.target.value)}
-                    placeholder="Give this photo a title..."
-                    maxLength={80}
+                    placeholder="What's on your mind?"
+                    maxLength={500}
+                    rows={4}
                   />
 
                   {photo && (
@@ -636,22 +631,22 @@ export default function SocialFeed({
                       onClick={createPost}
                       disabled={photoPreparing}
                     >
-                      {photoPreparing ? 'Preparing photo...' : 'Share moment'}
+                      {photoPreparing ? 'Preparing photo...' : 'Post'}
                       {photoPreparing
                         ? <LoaderCircle size={16} className="photo-spinner" />
                         : <Send size={16} />}
                     </button>
                   </div>
                   <p className="social-photo-helper">
-                    Large photos are automatically optimized for sharing.
+                    Photos are optional. Large photos are automatically optimized.
                   </p>
                 </section>
               )}
 
               <div className="social-feed-heading">
-                <h2>Friends' moments</h2>
+                <h2>Friends' posts</h2>
                 <span className="social-post-count">
-                  {sortedPosts.length} {sortedPosts.length === 1 ? 'moment' : 'moments'}
+                  {sortedPosts.length} {sortedPosts.length === 1 ? 'post' : 'posts'}
                 </span>
               </div>
 
@@ -665,8 +660,8 @@ export default function SocialFeed({
                     </span>
                     <EllipsisVertical size={18} aria-hidden="true" />
                   </div>
-                  <p>Your first moment will live here and on your profile.</p>
-                  <img src={heroImage} alt="A quiet landscape waiting for your first memory" />
+                  <p>Your first post will live here and on your profile.</p>
+                  <img src={heroImage} alt="A quiet landscape illustration" />
                   <div className="cherry-friends-first-post-footer">
                     <span><Heart size={17} /> 0</span>
                     <span><MessageCircle size={17} /> 0</span>
@@ -701,7 +696,7 @@ export default function SocialFeed({
             <div className="social-empty">
               <UserRound size={30} />
               <h3>Your following feed is quiet</h3>
-              <p>When you connect with friends, their shared moments will appear here.</p>
+              <p>When you connect with friends, their posts will appear here.</p>
               <button type="button" className="cherry-add-friend" onClick={() => setActiveTab('discover')}>
                 <Compass size={16} />
                 Discover people

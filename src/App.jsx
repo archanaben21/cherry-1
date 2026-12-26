@@ -32,6 +32,7 @@ import { profilePostsService } from './services/profilePosts';
 import { loadSocialData, saveSocialData } from './services/socialPosts';
 import { prepareSocialPhoto } from './services/socialPhotoService';
 import { loadProfile, saveProfile } from './services/profileService';
+import { updateLocalAccountName } from './services/localAccountsService';
 
 import MemoryMap from './components/MemoryMap';
 import SocialFeed from './components/SocialFeed';
@@ -280,10 +281,21 @@ export default function App({ user, onLogout, onLock }) {
           throw new Error('Your CHERRY account is not available.');
         }
 
-        const savedProfile = await loadProfile(
+        let savedProfile = await loadProfile(
           ownerId,
           profileStorageKey
         );
+
+        if (
+          isLocalMode &&
+          (!savedProfile.displayName || savedProfile.displayName === 'Your name') &&
+          user?.user_metadata?.full_name
+        ) {
+          savedProfile = await saveProfile(ownerId, {
+            ...savedProfile,
+            displayName: user.user_metadata.full_name
+          });
+        }
 
         if (active) {
           setProfile(savedProfile);
@@ -308,7 +320,7 @@ export default function App({ user, onLogout, onLock }) {
     return () => {
       active = false;
     };
-  }, [ownerId, profileStorageKey]);
+  }, [ownerId, profileStorageKey, isLocalMode, user?.user_metadata?.full_name]);
 
   async function handleProfileSave(updatedProfile) {
     try {
@@ -316,6 +328,10 @@ export default function App({ user, onLogout, onLock }) {
         ownerId,
         updatedProfile
       );
+
+      if (isLocalMode) {
+        updateLocalAccountName(ownerId, savedProfile.displayName);
+      }
 
       setProfile(savedProfile);
       setIsEditingProfile(false);

@@ -1105,7 +1105,13 @@
   background: #fffaf9;
   color: #59434b;
   font: inherit;
+  line-height: 1.55;
   outline: none;
+}
+
+textarea.social-title-input {
+  min-height: 112px;
+  resize: vertical;
 }
 
 .social-title-input:focus {
@@ -1119,4 +1125,6 @@
   font-weight: 600;
   line-height: 1.45;
   margin: 10px 0 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

@@ -5,12 +5,13 @@ import { ArrowLeft, Eye, EyeOff, LockKeyhole } from 'lucide-react';
 export default function LoginScreen({
   onLogin,
   onBack,
+  onAddProfile,
   onForgotPin,
-  usernameRequired = true,
-  savedUsername = '',
+  nameRequired = true,
+  savedName = '',
   loading = false
 }) {
-  const [username, setUsername] = useState(savedUsername);
+  const [name, setName] = useState(savedName);
   const [pin, setPin] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [error, setError] = useState('');
@@ -19,8 +20,8 @@ export default function LoginScreen({
     event.preventDefault();
     setError('');
 
-    if (usernameRequired && !username.trim()) {
-      setError('Please enter your username.');
+    if (nameRequired && !name.trim()) {
+      setError('Please enter your name.');
       return;
     }
 
@@ -31,7 +32,7 @@ export default function LoginScreen({
 
     try {
       await onLogin({
-        username: username.trim().toLowerCase(),
+        name: name.trim(),
         pin
       });
     } catch (err) {
@@ -58,21 +59,21 @@ export default function LoginScreen({
         <h1>Welcome back</h1>
 
         <p className="welcome-tagline">
-          Your personal space is waiting.
+          Enter your profile name and its 4-digit PIN.
         </p>
 
         <form className="auth-form" onSubmit={handleSubmit}>
-          {usernameRequired && (
+          {nameRequired && (
             <>
-              <label htmlFor="login-username">Username</label>
+              <label htmlFor="login-name">Your name</label>
 
               <input
-                id="login-username"
+                id="login-name"
                 type="text"
-                autoComplete="username"
-                placeholder="Your username"
-                value={username}
-                onChange={event => setUsername(event.target.value)}
+                autoComplete="name"
+                placeholder="Name used for this profile"
+                value={name}
+                onChange={event => setName(event.target.value)}
                 required
               />
             </>
@@ -127,6 +128,16 @@ export default function LoginScreen({
         >
           Forgot PIN?
         </button>
+
+        {onAddProfile && (
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={onAddProfile}
+          >
+            Add another profile
+          </button>
+        )}
       </section>
     </main>
   );

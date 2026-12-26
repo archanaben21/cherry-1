@@ -7,6 +7,7 @@ export default function SetupPinScreen({
   onBack,
   loading = false
 }) {
+  const [name, setName] = useState('');
   const [pin, setPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [showPin, setShowPin] = useState(false);
@@ -15,6 +16,11 @@ export default function SetupPinScreen({
   async function handleSubmit(event) {
     event.preventDefault();
     setError('');
+
+    if (!name.trim()) {
+      setError('Please enter your name.');
+      return;
+    }
 
     if (!/^\d{4}$/.test(pin)) {
       setError('Your PIN must contain exactly 4 digits.');
@@ -27,7 +33,7 @@ export default function SetupPinScreen({
     }
 
     try {
-      await onComplete(pin);
+      await onComplete({ name: name.trim(), pin });
     } catch (err) {
       setError(err.message || 'Could not set up your PIN.');
     }
@@ -52,10 +58,22 @@ export default function SetupPinScreen({
         <h1>Secure your CHERRY</h1>
 
         <p className="welcome-tagline">
-          Create a PIN for this device.
+          Add your name and create a unique 4-digit PIN for your private profile.
         </p>
 
         <form className="auth-form" onSubmit={handleSubmit}>
+          <label htmlFor="setup-name">Your name</label>
+          <input
+            id="setup-name"
+            type="text"
+            autoComplete="name"
+            maxLength={60}
+            placeholder="Enter your name"
+            value={name}
+            onChange={event => setName(event.target.value)}
+            required
+          />
+
           <label htmlFor="setup-pin">Create 4-digit PIN</label>
 
           <div className="auth-pin-field">
@@ -118,7 +136,7 @@ export default function SetupPinScreen({
         </form>
 
         <p className="welcome-footer">
-          Your PIN will unlock CHERRY on this device.
+          Your name and PIN open only this profile on this device.
         </p>
       </section>
     </main>

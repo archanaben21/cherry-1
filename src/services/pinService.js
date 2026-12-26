@@ -57,6 +57,37 @@ async function derivePinHash(pin, salt) {
   return new Uint8Array(derivedBits);
 }
 
+// Used only to prevent two local profiles from sharing the same PIN.
+// It does not update a profile's failed-attempt counter.
+export async function pinMatches(userId, pin) {
+  if (!userId || !/^\d{4}$/.test(String(pin))) return false;
+
+  const stored = localStorage.getItem(getStorageKey(userId));
+  if (!stored) return false;
+
+  try {
+    const record = JSON.parse(stored);
+    if (
+      record.version !== 1 ||
+      record.algorithm !== 'PBKDF2-SHA256' ||
+      record.iterations !== ITERATIONS ||
+      !record.salt ||
+      !record.hash
+    ) return false;
+
+    const expectedHash = fromBase64(record.hash);
+    const actualHash = await derivePinHash(
+      String(pin),
+      fromBase64(record.salt)
+    );
+
+    return actualHash.length === expectedHash.length &&
+      actualHash.every((value, index) => value === expectedHash[index]);
+  } catch {
+    return false;
+  }
+}
+
 // Save a PIN verifier for the authenticated account on this device.
 export async function setupPin(userId, pin) {
   if (!userId) {

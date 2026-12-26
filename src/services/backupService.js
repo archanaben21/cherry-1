@@ -1,13 +1,15 @@
 
 import { db } from '../database/db';
-import { recoverLocalMasterKey } from './localKeyService';
+import {
+  getLocalMasterKeyRecordKey,
+  recoverLocalMasterKey
+} from './localKeyService';
 
 const BACKUP_FORMAT = 'CHERRY-ENCRYPTED-BACKUP';
 const BACKUP_VERSION = 1;
 const BACKUP_ALGORITHM = 'AES-256-GCM';
 const KEY_DERIVATION = 'HKDF-SHA-256';
 
-const MASTER_KEY_RECORD = 'cherry-local-master-key-v1';
 const BACKUP_CONTEXT = 'CHERRY-BACKUP-ENCRYPTION-V1';
 
 const STORE_NAMES = [
@@ -131,10 +133,11 @@ async function encodeValue(value) {
 }
 
 function selectAppMeta(records, ownerId) {
+  const masterKeyRecord = getLocalMasterKeyRecordKey(ownerId);
   return records.filter(record => {
     if (record.ownerId === ownerId) return true;
 
-    if (record.key === MASTER_KEY_RECORD) return true;
+    if (record.key === masterKeyRecord) return true;
 
     if (
       record.key === 'legacy-data-owner' &&
@@ -179,7 +182,7 @@ async function collectBackupData(ownerId) {
 
   if (
     !selectedMeta.some(
-      record => record.key === MASTER_KEY_RECORD
+      record => record.key === getLocalMasterKeyRecordKey(ownerId)
     )
   ) {
     throw new Error(
@@ -249,10 +252,10 @@ export async function createEncryptedBackup(
 
   // Verify the recovery key against the existing master-key record.
   // This activates the existing master key without creating a new one.
-  await recoverLocalMasterKey(recoveryKey);
+  await recoverLocalMasterKey(recoveryKey, ownerId);
 
   const masterKeyRecord = await db.appMeta.get(
-    MASTER_KEY_RECORD
+    getLocalMasterKeyRecordKey(ownerId)
   );
 
   if (

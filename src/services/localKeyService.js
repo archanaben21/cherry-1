@@ -2,6 +2,7 @@
 import { db } from '../database/db';
 
 const META_KEY = 'cherry-local-master-key-v1';
+const LEGACY_OWNER_ID = 'cherry-development';
 const VERSION = 1;
 const DEFAULT_ITERATIONS = 310000;
 
@@ -9,6 +10,12 @@ const PIN_CONTEXT = 'CHERRY-LOCAL-MASTER-KEY-PIN-V1';
 const RECOVERY_CONTEXT = 'CHERRY-LOCAL-MASTER-KEY-RECOVERY-V1';
 
 let activeMasterKey = null;
+
+export function getLocalMasterKeyRecordKey(ownerId = LEGACY_OWNER_ID) {
+  return ownerId === LEGACY_OWNER_ID
+    ? META_KEY
+    : `${META_KEY}:${ownerId}`;
+}
 
 function requireCrypto() {
   if (
@@ -201,8 +208,8 @@ async function activateMasterKey(masterKeyBytes) {
   return importedKey;
 }
 
-async function getKeyRecord() {
-  const record = await db.appMeta.get(META_KEY);
+async function getKeyRecord(ownerId = LEGACY_OWNER_ID) {
+  const record = await db.appMeta.get(getLocalMasterKeyRecordKey(ownerId));
 
   if (!record || record.version !== VERSION) {
     throw new Error('No compatible master-key backup was found.');
@@ -215,11 +222,12 @@ async function getKeyRecord() {
  * Creates the master key and its PIN/recovery backups.
  * Returns the recovery key once. The user must save it safely.
  */
-export async function createLocalMasterKey(pin) {
+export async function createLocalMasterKey(pin, ownerId = LEGACY_OWNER_ID) {
   requireCrypto();
   validatePin(pin);
 
-  const existing = await db.appMeta.get(META_KEY);
+  const recordKey = getLocalMasterKeyRecordKey(ownerId);
+  const existing = await db.appMeta.get(recordKey);
 
   if (existing) {
     throw new Error(
@@ -256,7 +264,8 @@ export async function createLocalMasterKey(pin) {
     );
 
     const record = {
-      key: META_KEY,
+      key: recordKey,
+      ownerId,
       version: VERSION,
       algorithm: 'AES-256-GCM',
       kdf: 'PBKDF2-SHA256',
@@ -270,7 +279,7 @@ export async function createLocalMasterKey(pin) {
     const importedKey = await importMasterKey(masterKeyBytes);
 
     await db.transaction('rw', db.appMeta, async () => {
-      const current = await db.appMeta.get(META_KEY);
+      const current = await db.appMeta.get(recordKey);
 
       if (current) {
         throw new Error('A master key already exists.');
@@ -293,13 +302,13 @@ export async function createLocalMasterKey(pin) {
 /**
  * Unlocks the master key using the existing PIN.
  */
-export async function unlockLocalMasterKey(pin) {
+export async function unlockLocalMasterKey(pin, ownerId = LEGACY_OWNER_ID) {
   requireCrypto();
   validatePin(pin);
 
   clearActiveMasterKey();
 
-  const record = await getKeyRecord();
+  const record = await getKeyRecord(ownerId);
   const salt = hexToBytes(record.pinSalt);
 
   if (salt.length !== 16) {
@@ -340,14 +349,15 @@ export async function unlockLocalMasterKey(pin) {
 export async function prepareRestoredMasterKeyRecord(
   sourceRecord,
   recoveryKey,
-  destinationPin
+  destinationPin,
+  destinationOwnerId = LEGACY_OWNER_ID
 ) {
   requireCrypto();
   validatePin(destinationPin);
 
   if (
     !sourceRecord ||
-    sourceRecord.key !== META_KEY ||
+    !sourceRecord.key?.startsWith(META_KEY) ||
     sourceRecord.version !== VERSION ||
     sourceRecord.algorithm !== 'AES-256-GCM' ||
     sourceRecord.kdf !== 'PBKDF2-SHA256' ||
@@ -393,7 +403,8 @@ export async function prepareRestoredMasterKeyRecord(
     const importedKey = await importMasterKey(masterKeyBytes);
 
     const record = {
-      key: META_KEY,
+      key: getLocalMasterKeyRecordKey(destinationOwnerId),
+      ownerId: destinationOwnerId,
       version: VERSION,
       algorithm: 'AES-256-GCM',
       kdf: 'PBKDF2-SHA256',
@@ -422,11 +433,14 @@ export async function prepareRestoredMasterKeyRecord(
 /**
  * Restores the existing master key using the recovery key.
  */
-export async function recoverLocalMasterKey(recoveryKey) {
+export async function recoverLocalMasterKey(
+  recoveryKey,
+  ownerId = LEGACY_OWNER_ID
+) {
   requireCrypto();
   clearActiveMasterKey();
 
-  const record = await getKeyRecord();
+  const record = await getKeyRecord(ownerId);
   let masterKeyBytes;
 
   try {
@@ -455,10 +469,13 @@ export async function recoverLocalMasterKey(recoveryKey) {
  *
  * Save the returned new recovery key immediately.
  */
-export async function rotateLocalRecoveryKey(oldRecoveryKey) {
+export async function rotateLocalRecoveryKey(
+  oldRecoveryKey,
+  ownerId = LEGACY_OWNER_ID
+) {
   requireCrypto();
 
-  const record = await getKeyRecord();
+  const record = await getKeyRecord(ownerId);
 
   let masterKeyBytes;
   let newRecoveryBytes;
@@ -489,13 +506,14 @@ export async function rotateLocalRecoveryKey(oldRecoveryKey) {
     );
 
     await db.transaction('rw', db.appMeta, async () => {
-      const current = await db.appMeta.get(META_KEY);
+      const recordKey = getLocalMasterKeyRecordKey(ownerId);
+      const current = await db.appMeta.get(recordKey);
 
       if (!current || current.version !== VERSION) {
         throw new Error('The master-key record has changed.');
       }
 
-      await db.appMeta.update(META_KEY, {
+      await db.appMeta.update(recordKey, {
         recoveryBackup: newRecoveryBackup,
         updatedAt: new Date().toISOString()
       });
@@ -515,12 +533,16 @@ export async function rotateLocalRecoveryKey(oldRecoveryKey) {
  * Changes the PIN wrapping without changing the master key.
  * The old PIN and new PIN are both required.
  */
-export async function changeLocalPin(oldPin, newPin) {
+export async function changeLocalPin(
+  oldPin,
+  newPin,
+  ownerId = LEGACY_OWNER_ID
+) {
   requireCrypto();
   validatePin(oldPin);
   validatePin(newPin);
 
-  const record = await getKeyRecord();
+  const record = await getKeyRecord(ownerId);
   let masterKeyBytes;
 
   try {
@@ -548,13 +570,14 @@ export async function changeLocalPin(oldPin, newPin) {
     );
 
     await db.transaction('rw', db.appMeta, async () => {
-      const current = await db.appMeta.get(META_KEY);
+      const recordKey = getLocalMasterKeyRecordKey(ownerId);
+      const current = await db.appMeta.get(recordKey);
 
       if (!current || current.version !== VERSION) {
         throw new Error('The master-key record has changed.');
       }
 
-      await db.appMeta.update(META_KEY, {
+      await db.appMeta.update(recordKey, {
         pinSalt: bytesToHex(newSalt),
         pinBackup: newPinBackup,
         updatedAt: new Date().toISOString()
@@ -596,8 +619,10 @@ export function clearActiveMasterKey() {
 /**
  * Checks whether a compatible local master key exists.
  */
-export async function hasLocalMasterKey() {
-  const record = await db.appMeta.get(META_KEY);
+export async function hasLocalMasterKey(ownerId = LEGACY_OWNER_ID) {
+  const record = await db.appMeta.get(
+    getLocalMasterKeyRecordKey(ownerId)
+  );
 
   return Boolean(record && record.version === VERSION);
 }

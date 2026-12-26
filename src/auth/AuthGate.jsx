@@ -7,7 +7,7 @@ import SetupPinScreen from './SetupPinScreen';
 import LoginScreen from './LoginScreen';
 import RecoveryKeyScreen from './RecoveryKeyScreen';
 
-import { setupPin, hasPin, verifyPin } from '../services/pinService';
+import { setupPin, verifyPin } from '../services/pinService';
 
 import {
   createLocalMasterKey,
@@ -20,36 +20,46 @@ import {
   hasEncryptedUserData
 } from '../services/masterKeySafetyService';
 
-const LOCAL_DEVICE_ID = 'cherry-development';
+import {
+  findLocalAccountByName,
+  getLegacyLocalOwnerId,
+  getLocalAccounts,
+  isLocalPinInUse,
+  saveLocalAccount
+} from '../services/localAccountsService';
 
 const MISSING_MASTER_KEY_MESSAGE =
   'CHERRY found encrypted personal data but could not access its original master-key record. It will not create a replacement key because that could make your existing data inaccessible. Restore the original CHERRY database and master-key record from a backup before continuing. A recovery key alone cannot restore a missing master-key record.';
 
-const localUser = {
-  id: LOCAL_DEVICE_ID,
-  email: '',
-  user_metadata: {
-    full_name: 'Your name',
-    username: ''
-  },
-  isLocal: true
-};
+function makeLocalUser(account) {
+  return {
+    id: account.id,
+    email: '',
+    user_metadata: {
+      full_name: account.name,
+      username: ''
+    },
+    isLocal: true
+  };
+}
 
 export default function AuthGate() {
   const [screen, setScreen] = useState('loading');
   const [loading, setLoading] = useState(false);
   const [user, setUser] = useState(null);
   const [recoveryKey, setRecoveryKey] = useState('');
+  const [pendingAccount, setPendingAccount] = useState(null);
+  const [isAddingProfile, setIsAddingProfile] = useState(false);
 
   useEffect(() => {
     let mounted = true;
 
     async function prepare() {
       try {
-        const pinExists = hasPin(LOCAL_DEVICE_ID);
+        const accounts = getLocalAccounts();
 
         if (mounted) {
-          setScreen(pinExists ? 'login' : 'onboarding');
+          setScreen(accounts.length ? 'login' : 'onboarding');
         }
       } catch {
         if (mounted) {
@@ -90,55 +100,83 @@ export default function AuthGate() {
     };
   }, [user]);
 
-  async function ensureSafeToCreateMasterKey() {
+  async function ensureSafeToCreateMasterKey(ownerId) {
     const encryptedDataExists =
-      await hasEncryptedUserData(LOCAL_DEVICE_ID);
+      await hasEncryptedUserData(ownerId);
 
     if (encryptedDataExists) {
       throw new Error(MISSING_MASTER_KEY_MESSAGE);
     }
   }
 
-  async function handleSetupPin(pin) {
+  async function handleSetupPin({ name, pin }) {
     setLoading(true);
 
     try {
-      await ensureSafeToCreateMasterKey();
+      const cleanName = name.trim();
+      const accounts = getLocalAccounts();
 
-      await setupPin(LOCAL_DEVICE_ID, pin);
+      if (accounts.some(account =>
+        account.name.toLocaleLowerCase() === cleanName.toLocaleLowerCase()
+      )) {
+        throw new Error('That name already has a CHERRY profile on this device.');
+      }
 
-      const result = await createLocalMasterKey(pin);
+      if (await isLocalPinInUse(pin)) {
+        throw new Error('That PIN is already connected to another profile. Choose a different 4-digit PIN.');
+      }
 
+      const ownerId = accounts.length
+        ? crypto.randomUUID()
+        : getLegacyLocalOwnerId();
+
+      await ensureSafeToCreateMasterKey(ownerId);
+
+      await setupPin(ownerId, pin);
+
+      const result = await createLocalMasterKey(pin, ownerId);
+      const account = saveLocalAccount({ id: ownerId, name: cleanName });
+
+      setPendingAccount(account);
       setRecoveryKey(result.recoveryKey);
       setScreen('recovery');
+    } catch (error) {
+      setLoading(false);
+      throw error;
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleUnlock({ pin }) {
+  async function handleUnlock({ name, pin }) {
     setLoading(true);
     clearActiveMasterKey();
 
     try {
-      const validPin = await verifyPin(LOCAL_DEVICE_ID, pin);
+      const account = findLocalAccountByName(name);
+      if (!account) {
+        throw new Error('No CHERRY profile was found with that name.');
+      }
+
+      const validPin = await verifyPin(account.id, pin);
 
       if (!validPin) {
         throw new Error('Incorrect PIN.');
       }
 
-      const masterKeyExists = await hasLocalMasterKey();
+      const masterKeyExists = await hasLocalMasterKey(account.id);
 
       if (masterKeyExists) {
-        await unlockLocalMasterKey(pin);
+        await unlockLocalMasterKey(pin, account.id);
 
-        setUser(localUser);
+        setUser(makeLocalUser(account));
         setScreen('app');
       } else {
-        await ensureSafeToCreateMasterKey();
+        await ensureSafeToCreateMasterKey(account.id);
 
-        const result = await createLocalMasterKey(pin);
+        const result = await createLocalMasterKey(pin, account.id);
 
+        setPendingAccount(account);
         setRecoveryKey(result.recoveryKey);
         setScreen('recovery');
       }
@@ -153,8 +191,9 @@ export default function AuthGate() {
     }
 
     setRecoveryKey('');
-    setUser(localUser);
+    if (pendingAccount) setUser(makeLocalUser(pendingAccount));
     setScreen('app');
+    setPendingAccount(null);
   }
 
   function handleLock() {
@@ -184,7 +223,10 @@ export default function AuthGate() {
     return (
       <SetupPinScreen
         onComplete={handleSetupPin}
-        onBack={() => {}}
+        onBack={() => {
+          setIsAddingProfile(false);
+          setScreen(isAddingProfile ? 'login' : 'onboarding');
+        }}
         loading={loading}
       />
     );
@@ -206,7 +248,11 @@ export default function AuthGate() {
             'PIN recovery will be available when account signup and email verification are added.'
           );
         }}
-        usernameRequired={false}
+        nameRequired
+        onAddProfile={() => {
+          setIsAddingProfile(true);
+          setScreen('setup-pin');
+        }}
         loading={loading}
       />
     );
