@@ -12,10 +12,13 @@ import {
   Heart,
   Cherry,
   LogOut,
-  Check,
   Lock,
-  Waves
+  Download,
+  Upload
 } from 'lucide-react';
+
+import { createEncryptedBackup } from '../services/backupService';
+import { restoreEncryptedBackup } from '../services/restoreService';
 
 const PREFERENCES_KEY = 'cherry-settings';
 
@@ -30,7 +33,7 @@ function readPreferences() {
       comments: true,
       reminders: false,
       ...saved,
-      theme: saved.theme === 'aqua' ? 'aqua' : 'cherry'
+      theme: 'cherry'
     };
   } catch {
     return {
@@ -79,8 +82,9 @@ function SettingsRow({
 }
 
 export default function Settings({
+  ownerId,
   profile,
-  setProfile,
+  onProfileChange,
   onEditProfile,
   memories = [],
   notes = [],
@@ -91,7 +95,13 @@ export default function Settings({
 }) {
   const [preferences, setPreferences] = useState(readPreferences);
 
-  // Save preferences and apply the selected theme.
+  const [recoveryKey, setRecoveryKey] = useState('');
+  const [backupBusy, setBackupBusy] = useState(false);
+
+  const [backupFile, setBackupFile] = useState(null);
+  const [destinationPin, setDestinationPin] = useState('');
+  const [restoreBusy, setRestoreBusy] = useState(false);
+
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -114,21 +124,155 @@ export default function Settings({
     }));
   }
 
-  function updatePrivacy(value) {
+  async function updatePrivacy(value) {
     const updated = {
       ...profile,
       isPrivate: value
     };
 
-    setProfile(updated);
+    if (typeof onProfileChange !== 'function') {
+      alert('Profile saving is not available right now.');
+      return;
+    }
+
+    await onProfileChange(updated);
+  }
+
+  async function handleBackupDownload() {
+    if (!ownerId) {
+      alert('Your CHERRY account is unavailable.');
+      return;
+    }
+
+    if (!recoveryKey.trim()) {
+      alert('Please enter your CHERRY recovery key.');
+      return;
+    }
+
+    if (backupBusy || restoreBusy) return;
+
+    setBackupBusy(true);
 
     try {
-      localStorage.setItem(
-        'cherry-profile',
-        JSON.stringify(updated)
+      const backup = await createEncryptedBackup(
+        ownerId,
+        recoveryKey
       );
-    } catch {
-      // Profile state remains updated for this session.
+
+      if (!backup?.verified || !backup.blob) {
+        throw new Error(
+          'Backup verification was unsuccessful.'
+        );
+      }
+
+      const url = URL.createObjectURL(backup.blob);
+      const link = document.createElement('a');
+
+      link.href = url;
+      link.download = backup.filename;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 1000);
+
+      alert(
+        `Encrypted CHERRY backup downloaded successfully.\n\nFile size: ${(backup.size / (1024 * 1024)).toFixed(2)} MB`
+      );
+
+      setRecoveryKey('');
+    } catch (error) {
+      console.error('CHERRY backup failed:', error);
+
+      alert(
+        error.message ||
+        'Could not create your encrypted backup.'
+      );
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function handleBackupRestore() {
+    if (!ownerId) {
+      alert('Your CHERRY account is unavailable.');
+      return;
+    }
+
+    if (!backupFile) {
+      alert('Please select your CHERRY backup file.');
+      return;
+    }
+
+    if (!recoveryKey.trim()) {
+      alert('Please enter the original backup recovery key.');
+      return;
+    }
+
+    if (!/^\d{4}$/.test(destinationPin)) {
+      alert('Please enter the new device 4-digit PIN.');
+      return;
+    }
+
+    if (backupBusy || restoreBusy) return;
+
+    const confirmed = window.confirm(
+      'Restore this encrypted CHERRY backup?\n\n' +
+      'This operation requires an empty destination database. ' +
+      'It does not merge data with an existing collection.\n\n' +
+      'Continue only if this is your new, empty browser profile.'
+    );
+
+    if (!confirmed) return;
+
+    setRestoreBusy(true);
+
+    try {
+      const result = await restoreEncryptedBackup(
+        backupFile,
+        recoveryKey,
+        destinationPin,
+        ownerId
+      );
+
+      if (
+        !result?.success ||
+        !result.masterKeyActivated ||
+        !result.destinationPinPreserved
+      ) {
+        throw new Error(
+          'Restore did not complete successfully.'
+        );
+      }
+
+      const countsText = Object.entries(result.counts || {})
+        .map(([name, count]) => `${name}: ${count}`)
+        .join('\n');
+
+      alert(
+        'CHERRY backup restored successfully!\n\n' +
+        'Your data and encryption key have been restored.\n\n' +
+        countsText +
+        '\n\nCHERRY will now reload. Unlock it using your new device PIN.'
+      );
+
+      setRecoveryKey('');
+      setDestinationPin('');
+      setBackupFile(null);
+
+      window.location.reload();
+    } catch (error) {
+      console.error('CHERRY restore failed:', error);
+
+      alert(
+        error.message ||
+        'Could not restore your encrypted CHERRY backup.'
+      );
+    } finally {
+      setRestoreBusy(false);
     }
   }
 
@@ -153,8 +297,6 @@ export default function Settings({
   return (
     <div className="cherry-settings-page">
 
-      {/* PAGE INTRO */}
-
       <div className="cherry-settings-intro">
         <span className="cherry-settings-eyebrow">
           YOUR PERSONAL SPACE
@@ -164,8 +306,6 @@ export default function Settings({
 
         <p>Make CHERRY feel like your own.</p>
       </div>
-
-      {/* ACCOUNT */}
 
       <section className="cherry-settings-section">
         <div className="cherry-settings-section-heading">
@@ -197,8 +337,6 @@ export default function Settings({
           />
         </SettingsRow>
       </section>
-
-      {/* NOTIFICATIONS */}
 
       <section className="cherry-settings-section">
         <div className="cherry-settings-section-heading">
@@ -246,10 +384,7 @@ export default function Settings({
         </p>
       </section>
 
-      {/* APPEARANCE */}
-
       <section className="cherry-settings-section">
-
         <div className="cherry-settings-section-heading">
           <span>APPEARANCE</span>
         </div>
@@ -257,70 +392,15 @@ export default function Settings({
         <SettingsRow
           icon={Palette}
           title="App appearance"
-          description="Choose between Cherry and Aqua."
+          description="Cream paper and botanical sage."
         >
-          <span className="cherry-settings-version">
-            {preferences.theme === 'cherry' ? 'Cherry' : 'Aqua'}
-          </span>
+          <span className="cherry-settings-version">Cherry</span>
         </SettingsRow>
 
-        {/* THEME SELECTION */}
-
-        <div className="cherry-theme-switcher">
-
-          <button
-            type="button"
-            className={`cherry-theme-option cherry-option-pink ${
-              preferences.theme === 'cherry' ? 'selected' : ''
-            }`}
-            onClick={() => updatePreference('theme', 'cherry')}
-            aria-pressed={preferences.theme === 'cherry'}
-          >
-            <span className="cherry-theme-option-icon">
-              <Cherry size={21} />
-            </span>
-
-            <span className="cherry-theme-option-copy">
-              <strong>Cherry</strong>
-              <small>Warm, soft and elegant</small>
-            </span>
-
-            {preferences.theme === 'cherry' && (
-              <Check size={19} />
-            )}
-          </button>
-
-          <button
-            type="button"
-            className={`cherry-theme-option cherry-option-aqua ${
-              preferences.theme === 'aqua' ? 'selected' : ''
-            }`}
-            onClick={() => updatePreference('theme', 'aqua')}
-            aria-pressed={preferences.theme === 'aqua'}
-          >
-            <span className="cherry-theme-option-icon">
-              <Waves size={21} />
-            </span>
-
-            <span className="cherry-theme-option-copy">
-              <strong>Aqua</strong>
-              <small>Fresh, peaceful and calming</small>
-            </span>
-
-            {preferences.theme === 'aqua' && (
-              <Check size={19} />
-            )}
-          </button>
-
-        </div>
-
         <p className="cherry-settings-note">
-          Your selected theme is automatically saved on this device.
+          CHERRY uses the same calm palette across every screen.
         </p>
-
       </section>
-
-      {/* DATA AND STORAGE */}
 
       <section className="cherry-settings-section">
         <div className="cherry-settings-section-heading">
@@ -328,7 +408,6 @@ export default function Settings({
         </div>
 
         <div className="cherry-settings-data-grid">
-
           <div>
             <Database size={19} />
             <strong>{memories.length}</strong>
@@ -346,16 +425,106 @@ export default function Settings({
             <strong>{collections.length}</strong>
             <span>Collections</span>
           </div>
-
         </div>
 
+        <div className="cherry-settings-note">
+          <strong>Encrypted Backup</strong>
+          <p>
+            Create a protected copy of your CHERRY collection
+            that you can restore on another device.
+          </p>
+        </div>
+
+        <label htmlFor="cherry-backup-recovery-key">
+          CHERRY recovery key
+        </label>
+
+        <input
+          id="cherry-backup-recovery-key"
+          type="password"
+          value={recoveryKey}
+          onChange={event => setRecoveryKey(event.target.value)}
+          placeholder="Enter your recovery key"
+          autoComplete="off"
+          spellCheck={false}
+          disabled={backupBusy || restoreBusy}
+        />
+
+        <button
+          type="button"
+          className="cherry-settings-link"
+          onClick={handleBackupDownload}
+          disabled={backupBusy || restoreBusy}
+        >
+          <Download size={17} />
+          {backupBusy ? 'Creating backup...' : 'Download encrypted backup'}
+        </button>
+
         <p className="cherry-settings-note">
-          Your collection is stored locally on this device.
-          This overview does not include a backup or cloud sync.
+          Keep your recovery key private and store it separately
+          from your backup file.
+        </p>
+
+        <div className="cherry-settings-note">
+          <strong>Restore Encrypted Backup</strong>
+          <p>
+            Restore your protected CHERRY collection on a new,
+            empty device profile.
+          </p>
+        </div>
+
+        <label htmlFor="cherry-restore-file">
+          Select CHERRY backup file
+        </label>
+
+        <input
+          id="cherry-restore-file"
+          type="file"
+          accept=".cherry,application/octet-stream"
+          onChange={event => setBackupFile(event.target.files?.[0] || null)}
+          disabled={restoreBusy || backupBusy}
+        />
+
+        {backupFile && (
+          <p className="cherry-settings-note">
+            Selected: {backupFile.name}
+          </p>
+        )}
+
+        <label htmlFor="cherry-restore-pin">
+          New device 4-digit PIN
+        </label>
+
+        <input
+          id="cherry-restore-pin"
+          type="password"
+          inputMode="numeric"
+          maxLength={4}
+          value={destinationPin}
+          onChange={event =>
+            setDestinationPin(event.target.value.replace(/\D/g, '').slice(0, 4))
+          }
+          placeholder="Enter your new device PIN"
+          autoComplete="off"
+          disabled={restoreBusy || backupBusy}
+        />
+
+        <button
+          type="button"
+          className="cherry-settings-link"
+          onClick={handleBackupRestore}
+          disabled={restoreBusy || backupBusy}
+        >
+          <Upload size={17} />
+          {restoreBusy ? 'Restoring backup...' : 'Restore encrypted backup'}
+        </button>
+
+        <p className="cherry-settings-note">
+          Restore requires an empty destination database. It does not
+          merge with or overwrite an existing collection. Never share
+          your recovery key or PIN.
         </p>
       </section>
-
-      {/* ABOUT */}
 
       <section className="cherry-settings-section">
         <div className="cherry-settings-section-heading">
@@ -374,10 +543,7 @@ export default function Settings({
         </SettingsRow>
       </section>
 
-      {/* SESSION */}
-
       <section className="cherry-logout-section">
-
         <div className="cherry-settings-section-heading">
           <span>SESSION</span>
         </div>
@@ -421,10 +587,7 @@ export default function Settings({
           Neither action deletes your saved memories, notes,
           collections, photos or profile.
         </p>
-
       </section>
-
-      {/* FOOTER */}
 
       <div className="cherry-settings-footer">
         <Cherry size={22} />

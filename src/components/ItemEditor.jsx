@@ -21,8 +21,10 @@ export default function ItemEditor({
 }) {
   const titles = {
     memory: editing ? 'Edit Memory' : 'New Memory',
-    note: editing ? 'Edit Note' : 'Write a Note',
-    collection: editing ? 'Edit Collection' : 'New Collection'
+    note: form?.availableAt
+      ? editing ? 'Edit Future Letter' : 'Write a Future Letter'
+      : editing ? 'Edit Note' : 'Write a Note',
+    collection: editing ? 'Edit Life Chapter' : 'New Life Chapter'
   };
 
   const update = (field, value) => {
@@ -236,6 +238,18 @@ export default function ItemEditor({
               }
             />
 
+            <label htmlFor="note-category">Note type</label>
+            <select
+              id="note-category"
+              className="form-input"
+              value={form.category || 'Thoughts'}
+              onChange={event => update('category', event.target.value)}
+            >
+              <option value="Thoughts">Thoughts</option>
+              <option value="Ideas">Ideas</option>
+              <option value="Diary">Diary</option>
+            </select>
+
             <label>Your thoughts</label>
             <textarea
               className="form-input item-editor-note-body"
@@ -245,22 +259,35 @@ export default function ItemEditor({
                 update('content', event.target.value)
               }
             />
+
+            <label htmlFor="note-available-at">Open this letter on (optional)</label>
+            <input
+              id="note-available-at"
+              className="form-input"
+              type="date"
+              min={new Date().toISOString().slice(0, 10)}
+              value={form.availableAt || ''}
+              onChange={event => update('availableAt', event.target.value)}
+            />
+            <p className="item-editor-hint">
+              Choose a future date to keep this note sealed until then.
+            </p>
           </>
         )}
 
         {type === 'collection' && (
           <>
-            <label>Collection name</label>
+            <label>Chapter name</label>
             <input
               className="form-input"
-              placeholder="e.g. Little adventures"
+              placeholder="e.g. My university years"
               value={form.name || ''}
               onChange={event =>
                 update('name', event.target.value)
               }
             />
 
-            <label>Description</label>
+            <label>Chapter description</label>
             <textarea
               className="form-input"
               rows="5"

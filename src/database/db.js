@@ -56,3 +56,32 @@ db.version(6).stores({
     '++id, ownerId, capturedAt, year, month, latitude, longitude, fingerprint, createdAt',
   profilePosts: '++id, ownerId, createdAt'
 });
+
+// Version 7: Encrypted Social Posts and Saved Posts.
+db.version(7).stores({
+  memories: '++id, title, date, createdAt, ownerId',
+  notes: '++id, title, createdAt, ownerId',
+  collections: '++id, name, createdAt, ownerId',
+  appMeta: '&key',
+  localPhotos: '++id, ownerId, createdAt',
+  photoLibrary:
+    '++id, ownerId, capturedAt, year, month, latitude, longitude, fingerprint, createdAt',
+  profilePosts: '++id, ownerId, createdAt',
+  socialPosts: '++id, ownerId, createdAt'
+});
+
+
+// Version 8: Staged encrypted Photo Library.
+// Original photoLibrary records remain untouched.
+db.version(8).stores({
+  memories: '++id, title, date, createdAt, ownerId',
+  notes: '++id, title, createdAt, ownerId',
+  collections: '++id, name, createdAt, ownerId',
+  appMeta: '&key',
+  localPhotos: '++id, ownerId, createdAt',
+  photoLibrary:
+    '++id, ownerId, capturedAt, year, month, latitude, longitude, fingerprint, createdAt',
+  profilePosts: '++id, ownerId, createdAt',
+  socialPosts: '++id, ownerId, createdAt',
+  photoLibrarySecure: '++id, ownerId'
+});

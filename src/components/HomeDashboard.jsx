@@ -4,13 +4,15 @@ import {
   Search,
   Plus,
   Camera,
-  NotebookPen,
   CalendarDays,
   Images,
-  MapPin,
-  X,
-  Clock
+  Bell,
+  Mail,
+  Sprout,
+  Pencil,
+  X
 } from 'lucide-react';
+import heroImage from '../assets/hero.png';
 
 function getMemoryDate(memory) {
   return memory?.date || memory?.createdAt || '';
@@ -46,6 +48,7 @@ function isOnThisDay(memory) {
 }
 
 export default function HomeDashboard({
+  profile = {},
   memories = [],
   filteredMemories,
   search = '',
@@ -54,6 +57,9 @@ export default function HomeDashboard({
   onAddMemory = () => {},
   onTakePhoto,
   onAddNote,
+  onAddFutureLetter,
+  onViewFutureLetters,
+  notes = [],
   cameraTrigger = 0
 }) {
   const videoRef = useRef(null);
@@ -76,6 +82,18 @@ export default function HomeDashboard({
     })
     .slice(0, 4);
 
+  const displayName = (profile?.displayName || '').trim();
+  const firstName = displayName && displayName !== 'Your name'
+    ? displayName.split(/\s+/)[0]
+    : 'there';
+  const featuredMemory = recentMemories.find(memory => memory.photo);
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const futureLetters = notes.filter(note => {
+    if (!note.availableAt) return false;
+    return new Date(`${note.availableAt}T00:00:00`).getTime() > todayStart.getTime();
+  });
+
   const onThisDayMemories = useMemo(() => {
     return [...memories]
       .filter(isOnThisDay)
@@ -85,6 +103,9 @@ export default function HomeDashboard({
         return dateB - dateA;
       });
   }, [memories]);
+  const onThisDayYearsAgo = onThisDayMemories.length
+    ? Math.max(1, new Date().getFullYear() - parseMemoryDate(onThisDayMemories[0]).getFullYear())
+    : null;
 
   function stopCamera() {
     if (streamRef.current) {
@@ -267,49 +288,91 @@ export default function HomeDashboard({
         )}
       </section>
 
-      {/* QUICK ACTIONS */}
+      <section className="cherry-home-welcome" aria-label="Welcome">
+        <div className="cherry-home-welcome-copy">
+          <span className="cherry-home-eyebrow">YOUR PERSONAL SPACE</span>
+          <h1>Good morning, {firstName} <span aria-hidden="true">✿</span></h1>
+          <Bell className="cherry-home-greeting-bell" size={18} strokeWidth={1.7} aria-hidden="true" />
+          <p>Every moment has a story.</p>
+          <span className="cherry-home-welcome-note">Keep the ones that matter close.</span>
+        </div>
+        <div className="cherry-home-welcome-photo">
+          <img
+            src={featuredMemory?.photo || heroImage}
+            alt={featuredMemory?.title || 'A peaceful landscape'}
+          />
+          <div className="cherry-home-welcome-caption">
+            <strong>Keep capturing your beautiful journey.</strong>
+            {featuredMemory && <span>{featuredMemory.title || 'A moment worth keeping'}</span>}
+          </div>
+        </div>
+      </section>
 
-      <section className="cherry-home-section">
-        <div className="cherry-home-quick-actions">
+      {/* TODAY'S HIGHLIGHTS */}
 
+      <section className="cherry-home-section cherry-home-highlights">
+        <div className="cherry-home-section-heading">
+          <h2>Today&apos;s highlights</h2>
           <button
             type="button"
-            className="cherry-home-action-card"
-            onClick={onAddMemory}
+            className="cherry-home-text-link"
+            onClick={() => onNavigate('explore')}
           >
-            <span className="cherry-home-action-icon action-cherry">
-              <Plus size={22} />
+            View all
+          </button>
+        </div>
+
+        <div className="cherry-home-highlight-grid">
+          <button
+            type="button"
+            className="cherry-home-highlight-card highlight-on-this-day"
+            onClick={() => onNavigate('explore')}
+          >
+            <strong>On this day</strong>
+            <span className="cherry-home-highlight-detail">
+              {onThisDayYearsAgo
+                ? `${onThisDayYearsAgo} ${onThisDayYearsAgo === 1 ? 'year' : 'years'} ago`
+                : 'A moment from today'}
             </span>
-            <strong>Add Memory</strong>
+            <span className="cherry-home-highlight-count">
+              {onThisDayMemories.length
+                ? `${onThisDayMemories.length} Memories`
+                : 'Start a memory'}
+            </span>
+            <span className="cherry-home-highlight-icon"><Sprout size={24} strokeWidth={1.4} /></span>
           </button>
 
           <button
             type="button"
-            className="cherry-home-action-card"
-            onClick={openCamera}
-            disabled={cameraLoading}
+            className="cherry-home-highlight-card highlight-future-letters"
+            onClick={futureLetters.length && onViewFutureLetters
+              ? onViewFutureLetters
+              : onAddFutureLetter || onAddNote}
           >
-            <span className="cherry-home-action-icon action-teal">
-              <Camera size={22} />
+            <strong>Future Letters</strong>
+            <span className="cherry-home-highlight-detail">
+              {futureLetters.length
+                ? `${futureLetters.length} ${futureLetters.length === 1 ? 'letter' : 'letters'} sealed`
+                : 'Write a letter for later'}
             </span>
-            <strong>
-              {cameraLoading ? 'Opening Camera...' : 'Take Photo'}
-            </strong>
+            <span className="cherry-home-highlight-count">
+              {futureLetters.length ? 'Ready for later' : 'Keep a thought safe'}
+            </span>
+            <span className="cherry-home-highlight-icon"><Mail size={24} strokeWidth={1.35} /></span>
           </button>
 
           <button
             type="button"
-            className="cherry-home-action-card"
-            onClick={() =>
-              onAddNote ? onAddNote() : onNavigate('notes')
-            }
+            className="cherry-home-highlight-card highlight-new-note"
+            onClick={onAddNote || (() => onNavigate('notes'))}
           >
-            <span className="cherry-home-action-icon action-blush">
-              <NotebookPen size={22} />
+            <strong>New Note</strong>
+            <span className="cherry-home-highlight-detail">Thoughts updated</span>
+            <span className="cherry-home-highlight-count">
+              {notes.length ? `${notes.length} saved thoughts` : 'Capture a thought'}
             </span>
-            <strong>Write Note</strong>
+            <span className="cherry-home-highlight-icon"><Pencil size={23} strokeWidth={1.35} /></span>
           </button>
-
         </div>
       </section>
 
@@ -399,76 +462,6 @@ export default function HomeDashboard({
                 Add your first memory
               </button>
             )}
-          </div>
-        )}
-      </section>
-
-      {/* ON THIS DAY */}
-
-      <section className="cherry-home-section cherry-home-on-this-day">
-        <div className="cherry-home-section-heading">
-          <div>
-            <h2>
-              <Clock
-                size={20}
-                style={{ display: 'inline', marginRight: 8 }}
-              />
-              On This Day
-            </h2>
-
-          </div>
-        </div>
-
-        {onThisDayMemories.length > 0 ? (
-          <div className="cherry-home-memory-gallery">
-            {onThisDayMemories.map((item, index) => (
-              <article
-                className="cherry-home-memory-card"
-                key={item.id || index}
-                onClick={() => openMemory(item)}
-                style={{ cursor: 'pointer' }}
-              >
-                <div className="cherry-home-memory-photo">
-                  {item.photo ? (
-                    <img
-                      src={item.photo}
-                      alt={item.title || 'Memory from this day'}
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="cherry-home-photo-placeholder">
-                      <Images size={27} />
-                    </div>
-                  )}
-
-                  <div className="cherry-home-memory-overlay">
-                    <span>{item.title || 'A memory to remember'}</span>
-                  </div>
-                </div>
-
-                <div className="cherry-home-memory-meta">
-                  <CalendarDays size={12} />
-                  <span>
-                    {parseMemoryDate(item)
-                      ? formatDate(parseMemoryDate(item))
-                      : 'Date not available'}
-                  </span>
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <div className="cherry-home-empty">
-            <div className="cherry-home-empty-icon">
-              <CalendarDays size={27} />
-            </div>
-
-            <h3>No memories from this day yet</h3>
-
-            <p>
-              When you save a memory on this date in another year,
-              it will appear here automatically.
-            </p>
           </div>
         )}
       </section>

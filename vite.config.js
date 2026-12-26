@@ -4,6 +4,7 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  base: process.env.GITHUB_ACTIONS === 'true' ? '/cherry/' : '/',
   plugins: [
     react(),
 
@@ -20,12 +21,12 @@ export default defineConfig({
         background_color: '#faf8f5',
         display: 'standalone',
         orientation: 'any',
-        start_url: '/',
-        scope: '/',
+        start_url: './',
+        scope: './',
 
         icons: [
           {
-            src: '/cherry-icon.svg',
+            src: 'cherry-icon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
             purpose: 'any'
@@ -35,7 +36,7 @@ export default defineConfig({
 
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
-        navigateFallback: '/index.html'
+        navigateFallback: 'index.html'
       }
     })
   ]

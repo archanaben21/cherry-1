@@ -1,0 +1,19 @@
+
+{
+  "name": "CHERRY",
+  "short_name": "CHERRY",
+  "description": "A personal space for the moments that matter.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F7F6EF",
+  "theme_color": "#F7F6EF",
+  "icons": [
+    {
+      "src": "cherry-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -3,8 +3,6 @@ import { useEffect, useState } from 'react';
 import {
   X,
   Image as ImageIcon,
-  Images,
-  Plus,
   Trash2,
 } from 'lucide-react';
 
@@ -12,13 +10,14 @@ import { profilePostsService } from '../services/profilePosts';
 
 export default function ProfilePosts({
   ownerId,
-  onAddPost,
+  onCountChange = () => {},
   refreshTrigger = 0,
 }) {
   const [posts, setPosts] = useState([]);
   const [selectedPost, setSelectedPost] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
+  const [showAllPosts, setShowAllPosts] = useState(false);
 
   // Load private profile posts.
   useEffect(() => {
@@ -28,6 +27,7 @@ export default function ProfilePosts({
     async function loadPosts() {
       if (!ownerId) {
         setPosts([]);
+        onCountChange(0);
         setLoading(false);
         return;
       }
@@ -51,6 +51,7 @@ export default function ProfilePosts({
         });
 
         setPosts(preparedPosts);
+        onCountChange(preparedPosts.length);
       } catch (error) {
         if (active) {
           setNotice(error.message || 'Could not load private posts.');
@@ -66,15 +67,13 @@ export default function ProfilePosts({
       active = false;
       imageUrls.forEach(url => URL.revokeObjectURL(url));
     };
-  }, [ownerId, refreshTrigger]);
+  }, [ownerId, onCountChange, refreshTrigger]);
 
   const sortedPosts = [...posts].sort(
     (a, b) =>
       new Date(b.createdAt || 0).getTime() -
       new Date(a.createdAt || 0).getTime()
   );
-
-  const photoPosts = sortedPosts.filter(post => post.photo);
 
   function formatDate(timestamp) {
     const date = new Date(timestamp || Date.now());
@@ -122,9 +121,8 @@ export default function ProfilePosts({
         return;
       }
 
-      setPosts(current =>
-        current.filter(item => item.id !== post.id)
-      );
+      setPosts(current => current.filter(item => item.id !== post.id));
+      onCountChange(Math.max(0, posts.length - 1));
 
       setSelectedPost(null);
       setNotice('Private post deleted.');
@@ -138,53 +136,17 @@ export default function ProfilePosts({
 
       {/* HEADING */}
       <div className="cherry-posts-heading">
-        <div>
-          <span className="cherry-posts-eyebrow">
-            YOUR PERSONAL COLLECTION
-          </span>
-
-          <h2>My posts</h2>
-
-          <p>Your private photos, thoughts and little moments.</p>
-        </div>
-
-        <div className="cherry-posts-heading-actions">
+        <h2>Profile Posts</h2>
+        {sortedPosts.length > 6 && (
           <button
             type="button"
-            className="cherry-add-post-button"
-            onClick={onAddPost}
-            aria-label="Add a private post"
-            title="Add a private post"
+            className="cherry-posts-view-all"
+            onClick={() => setShowAllPosts(value => !value)}
           >
-            <Plus size={22} strokeWidth={2.2} />
+            {showAllPosts ? 'Show less' : 'View all'}
           </button>
-
-          <div className="cherry-posts-total">
-            <Images size={17} />
-            <span>{posts.length}</span>
-          </div>
-        </div>
+        )}
       </div>
-
-      {/* PRIVATE POST STATS */}
-      <div className="cherry-profile-stats">
-        <div className="cherry-profile-stat">
-          <strong>{posts.length}</strong>
-          <span>Posts</span>
-        </div>
-
-        <div className="cherry-profile-stat">
-          <strong>{photoPosts.length}</strong>
-          <span>Photos</span>
-        </div>
-
-        <div className="cherry-profile-stat">
-          <strong>Private</strong>
-          <span>Visibility</span>
-        </div>
-      </div>
-
-      <div className="cherry-posts-divider" />
 
       {/* NOTICES */}
       {notice && (
@@ -225,7 +187,7 @@ export default function ProfilePosts({
 
         /* PRIVATE PHOTO GRID */
         <div className="cherry-profile-grid">
-          {sortedPosts.map(post => (
+          {(showAllPosts ? sortedPosts : sortedPosts.slice(0, 6)).map(post => (
             <button
               key={post.id}
               type="button"
@@ -344,96 +306,11 @@ export default function ProfilePosts({
           margin-bottom: 20px;
         }
 
-        .cherry-posts-heading-actions {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          flex-shrink: 0;
-        }
-
-        .cherry-add-post-button {
-          display: grid;
-          width: 42px;
-          height: 42px;
-          flex-shrink: 0;
-          place-items: center;
-          border: none;
-          border-radius: 50%;
-          background: #963d50;
-          color: #fff;
-          cursor: pointer;
-          box-shadow: 0 4px 12px rgba(150, 61, 80, 0.18);
-          transition: transform .2s ease, background .2s ease;
-        }
-
-        .cherry-add-post-button:hover {
-          background: #7f3042;
-          transform: translateY(-2px);
-        }
-
-        .cherry-add-post-button:focus-visible {
-          outline: 3px solid #d9b8bf;
-          outline-offset: 3px;
-        }
-
-        .cherry-posts-eyebrow {
-          color: #397d76;
-          font-size: 10px;
-          font-weight: 700;
-          letter-spacing: 1.4px;
-        }
-
         .cherry-posts-heading h2 {
           margin: 6px 0;
           color: #33332f;
           font-size: 23px;
           font-weight: 700;
-        }
-
-        .cherry-posts-heading p {
-          margin: 0;
-          color: #898078;
-          font-size: 13px;
-          line-height: 1.5;
-        }
-
-        .cherry-posts-total {
-          display: flex;
-          align-items: center;
-          gap: 7px;
-          padding: 9px 13px;
-          border-radius: 30px;
-          background: #f4f8f6;
-          color: #397d76;
-          font-size: 13px;
-          font-weight: 700;
-        }
-
-        .cherry-profile-stats {
-          display: flex;
-          gap: 36px;
-          padding: 13px 0 19px;
-        }
-
-        .cherry-profile-stat {
-          display: grid;
-          gap: 4px;
-        }
-
-        .cherry-profile-stat strong {
-          color: #963d50;
-          font-size: 19px;
-        }
-
-        .cherry-profile-stat span {
-          color: #898078;
-          font-size: 11px;
-        }
-
-        .cherry-posts-divider {
-          height: 1px;
-          margin-bottom: 18px;
-          background: #eee5df;
         }
 
         .cherry-profile-grid {
@@ -659,11 +536,6 @@ export default function ProfilePosts({
             border-radius: 8px;
           }
 
-          .cherry-profile-stats {
-            justify-content: space-around;
-            gap: 12px;
-          }
-
           .cherry-posts-heading h2 {
             font-size: 21px;
           }
@@ -672,21 +544,6 @@ export default function ProfilePosts({
             margin-top: 27px;
           }
 
-          .cherry-grid-overlay {
-            opacity: 1;
-            inset: auto 0 0;
-            padding: 7px 2px;
-            background: linear-gradient(transparent, rgba(35, 32, 30, .55));
-          }
-
-          .cherry-add-post-button {
-            width: 39px;
-            height: 39px;
-          }
-
-          .cherry-posts-heading-actions {
-            gap: 8px;
-          }
         }
       `}</style>
     </section>

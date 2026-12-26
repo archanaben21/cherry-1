@@ -4,28 +4,26 @@ import {
   MessageCircle,
   ImagePlus,
   Send,
-  Trash2,
   X,
   ChevronDown,
   Compass,
   UserPlus,
-  Bookmark,
-  Repeat2,
-  Share2,
   Search,
   UserRound,
   Check,
   Clock,
+  Heart,
+  EllipsisVertical,
 } from 'lucide-react';
+import heroImage from '../assets/hero.png';
 
 import {
-  getSocialPosts,
-  saveSocialPosts,
-  subscribeToSocialPosts,
+  loadSocialData,
+  saveSocialData,
+  subscribeToSocialData,
 } from '../services/socialPosts';
 
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
-const SAVED_KEY = 'cherry_saved_social_posts';
 
 function makeId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -40,17 +38,11 @@ function fileToDataUrl(file) {
   });
 }
 
-function readSavedPosts() {
-  try {
-    return JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
-  } catch {
-    return [];
-  }
-}
-
 export default function SocialFeed({
   profile,
+  ownerId,
   addTrigger = 0,
+  searchTrigger = 0,
   initialPhoto = null,
   people = [],
   incomingRequests = [],
@@ -60,22 +52,23 @@ export default function SocialFeed({
   onDeclineRequest,
   onCancelRequest,
   onOpenProfile,
-  onShareToFriend,
 }) {
-  const [posts, setPosts] = useState(getSocialPosts);
+  const [posts, setPosts] = useState([]);
+  const [socialLoading, setSocialLoading] = useState(true);
+
   const [title, setTitle] = useState('');
   const [photo, setPhoto] = useState('');
   const [commentDrafts, setCommentDrafts] = useState({});
   const [notice, setNotice] = useState('');
   const [activeTab, setActiveTab] = useState('feed');
   const [composerOpen, setComposerOpen] = useState(false);
-  const [savedPosts, setSavedPosts] = useState(readSavedPosts);
   const [search, setSearch] = useState('');
   const [commentOpen, setCommentOpen] = useState({});
   const [requestingIds, setRequestingIds] = useState([]);
 
   const fileRef = useRef(null);
   const composerRef = useRef(null);
+  const searchInputRef = useRef(null);
 
   const displayName =
     profile?.displayName?.trim() ||
@@ -84,11 +77,47 @@ export default function SocialFeed({
 
   const username = profile?.username || 'your-collection';
 
+  // Load encrypted Social data and subscribe to updates.
   useEffect(() => {
-    return subscribeToSocialPosts(updatedPosts => {
-      setPosts(updatedPosts);
+    if (!ownerId) {
+      setSocialLoading(false);
+      setNotice('Your CHERRY account could not be identified.');
+      return;
+    }
+
+    let active = true;
+
+    const unsubscribe = subscribeToSocialData(ownerId, data => {
+      if (!active) return;
+
+      setPosts(data.posts);
     });
-  }, []);
+
+    async function loadData() {
+      try {
+        const data = await loadSocialData(ownerId);
+
+        if (!active) return;
+
+        setPosts(data.posts);
+      } catch (error) {
+        console.error('Could not load encrypted Social data:', error);
+
+        if (active) {
+          setNotice('Could not load your Social data. Please try again.');
+        }
+      } finally {
+        if (active) setSocialLoading(false);
+      }
+    }
+
+    loadData();
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [ownerId]);
 
   useEffect(() => {
     if (addTrigger > 0) {
@@ -96,6 +125,12 @@ export default function SocialFeed({
       setComposerOpen(true);
     }
   }, [addTrigger]);
+
+  useEffect(() => {
+    if (searchTrigger <= 0) return;
+    setActiveTab('discover');
+    requestAnimationFrame(() => searchInputRef.current?.focus());
+  }, [searchTrigger]);
 
   useEffect(() => {
     if (!initialPhoto) return;
@@ -125,7 +160,9 @@ export default function SocialFeed({
         setActiveTab('feed');
         setComposerOpen(true);
       } catch (error) {
-        if (active) setNotice(error.message || 'Could not load your photo.');
+        if (active) {
+          setNotice(error.message || 'Could not load your photo.');
+        }
       }
     }
 
@@ -158,6 +195,11 @@ export default function SocialFeed({
     [posts]
   );
 
+  const followingPosts = useMemo(
+    () => sortedPosts.filter(post => post.username !== username),
+    [sortedPosts, username]
+  );
+
   const filteredPeople = useMemo(() => {
     const term = search.trim().toLowerCase();
 
@@ -173,25 +215,23 @@ export default function SocialFeed({
     });
   }, [people, search]);
 
-  function commitPosts(nextPosts) {
-    const saved = saveSocialPosts(nextPosts);
-
-    if (!saved) {
-      setNotice('Storage is full. Try removing a photo from an older post.');
+  // Save feed posts to encrypted IndexedDB.
+  async function commitPosts(nextPosts) {
+    if (!ownerId) {
+      setNotice('Your CHERRY account could not be identified.');
       return false;
     }
 
-    setPosts(nextPosts);
-    return true;
-  }
-
-  function persistSavedPosts(nextSaved) {
     try {
-      localStorage.setItem(SAVED_KEY, JSON.stringify(nextSaved));
-      setSavedPosts(nextSaved);
+      await saveSocialData(ownerId, {
+        posts: nextPosts,
+      });
+
+      setPosts(nextPosts);
       return true;
-    } catch {
-      setNotice('Could not save this post. Your storage may be full.');
+    } catch (error) {
+      console.error('Could not save Social posts:', error);
+      setNotice('Could not save your post. Please try again.');
       return false;
     }
   }
@@ -223,7 +263,7 @@ export default function SocialFeed({
   }
 
   // Every new post requires a photo and a title.
-  function createPost() {
+  async function createPost() {
     if (!photo) {
       setNotice('Please add a photo first.');
       return;
@@ -246,7 +286,7 @@ export default function SocialFeed({
       repostOf: null,
     };
 
-    if (commitPosts([newPost, ...posts])) {
+    if (await commitPosts([newPost, ...posts])) {
       setTitle('');
       setPhoto('');
       setComposerOpen(false);
@@ -254,23 +294,19 @@ export default function SocialFeed({
     }
   }
 
-  function toggleSave(post) {
-    const alreadySaved = savedPosts.some(item => item.id === post.id);
-
-    const nextSaved = alreadySaved
-      ? savedPosts.filter(item => item.id !== post.id)
-      : [{ ...post, savedAt: Date.now() }, ...savedPosts];
-
-    if (persistSavedPosts(nextSaved)) {
-      setNotice(alreadySaved ? 'Removed from your saved posts.' : 'Post saved privately.');
-    }
+  async function toggleLike(post) {
+    const likes = Array.isArray(post.likes) ? post.likes : [];
+    const hasLiked = likes.includes(username);
+    const nextLikes = hasLiked
+      ? likes.filter(person => person !== username)
+      : [...likes, username];
+    const nextPosts = posts.map(item =>
+      item.id === post.id ? { ...item, likes: nextLikes } : item
+    );
+    await commitPosts(nextPosts);
   }
 
-  function isSaved(postId) {
-    return savedPosts.some(item => item.id === postId);
-  }
-
-  function addComment(postId) {
+  async function addComment(postId) {
     const text = commentDrafts[postId]?.trim();
     if (!text) return;
 
@@ -294,111 +330,20 @@ export default function SocialFeed({
         : post
     );
 
-    if (commitPosts(nextPosts)) {
+    if (await commitPosts(nextPosts)) {
       setCommentDrafts(current => ({ ...current, [postId]: '' }));
       setCommentOpen(current => ({ ...current, [postId]: true }));
     }
   }
 
-  function repost(post) {
-    const alreadyReposted = posts.some(
-      item =>
-        item.repostOf === (post.repostOf || post.id) &&
-        item.username === username
-    );
-
-    if (alreadyReposted) {
-      setNotice('You have already reposted this moment.');
-      return;
-    }
-
-    const originalTitle = post.repostOf
-      ? post.originalTitle || post.originalCaption || post.title || post.caption || ''
-      : post.title || post.caption || '';
-
-    const originalPhoto = post.repostOf
-      ? post.originalPhoto || post.photo
-      : post.photo;
-
-    const originalAuthor = post.repostOf
-      ? post.originalAuthor || post.author
-      : post.author;
-
-    const originalUsername = post.repostOf
-      ? post.originalUsername || post.username
-      : post.username;
-
-    const originalAvatar = post.repostOf
-      ? post.originalAvatar || post.avatar
-      : post.avatar;
-
-    const repostedPost = {
-      id: makeId(),
-      author: displayName,
-      username,
-      avatar: profile?.photo || '',
-      title: '',
-      photo: '',
-      createdAt: Date.now(),
-      comments: [],
-      repostOf: post.repostOf || post.id,
-      originalAuthor,
-      originalUsername,
-      originalAvatar,
-      originalTitle,
-      originalPhoto,
-    };
-
-    if (commitPosts([repostedPost, ...posts])) {
-      setNotice('Moment reposted to your feed!');
-    }
-  }
-
-  function undoRepost(postId) {
-    const nextPosts = posts.filter(
-      post =>
-        !(
-          post.repostOf === postId &&
-          post.username === username
-        )
-    );
-
-    if (commitPosts(nextPosts)) {
-      setNotice('Your repost has been removed.');
-    }
-  }
-
-  async function sharePost(post) {
-    const postTitle = post.originalTitle || post.title || post.originalCaption || post.caption || '';
-    const text = `${post.author || 'A friend'} shared "${postTitle}" on CHERRY.`;
-
-    try {
-      if (onShareToFriend) {
-        onShareToFriend(post);
-        return;
-      }
-
-      if (navigator.share) {
-        await navigator.share({
-          title: postTitle || 'A moment on CHERRY',
-          text,
-        });
-      } else if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        setNotice('Post details copied. You can share them with a friend.');
-      } else {
-        setNotice('Sharing is not available in this browser.');
-      }
-    } catch (error) {
-      if (error.name !== 'AbortError') {
-        setNotice('Could not share this post.');
-      }
-    }
-  }
-
-  function deletePost(postId) {
+  async function deletePost(postId) {
     if (!window.confirm('Delete this post?')) return;
-    commitPosts(posts.filter(post => post.id !== postId));
+
+    const nextPosts = posts.filter(post => post.id !== postId);
+
+    if (await commitPosts(nextPosts)) {
+      setNotice('Your post has been deleted.');
+    }
   }
 
   function openProfile(person) {
@@ -452,7 +397,6 @@ export default function SocialFeed({
   function renderPost(post) {
     const comments = Array.isArray(post.comments) ? post.comments : [];
     const ownPost = post.username === username;
-    const saved = isSaved(post.id);
     const isRepost = Boolean(post.repostOf);
 
     const postTitle = isRepost
@@ -471,13 +415,6 @@ export default function SocialFeed({
 
     return (
       <article className="social-post cherry-masonry-card" key={post.id}>
-        {isRepost && (
-          <div className="social-repost-label">
-            <Repeat2 size={14} />
-            Reposted by {post.author}
-          </div>
-        )}
-
         <div className="social-post-header">
           <button
             className="social-profile-link"
@@ -494,28 +431,22 @@ export default function SocialFeed({
             </span>
           </button>
 
-          {ownPost && !isRepost && (
+          {ownPost && (
             <button
               className="social-delete-button"
               onClick={() => deletePost(post.id)}
               aria-label="Delete post"
               title="Delete post"
             >
-              <Trash2 size={17} />
+              <EllipsisVertical size={18} />
             </button>
           )}
 
-          {isRepost && ownPost && (
-            <button
-              className="social-delete-button"
-              onClick={() => undoRepost(post.repostOf)}
-              aria-label="Undo repost"
-              title="Undo repost"
-            >
-              <X size={17} />
-            </button>
-          )}
         </div>
+
+        {postTitle && (
+          <h3 className="social-post-title">{postTitle}</h3>
+        )}
 
         <div className="social-post-image">
           {postPhoto && (
@@ -527,18 +458,15 @@ export default function SocialFeed({
           )}
         </div>
 
-        {postTitle && (
-          <h3 className="social-post-title">{postTitle}</h3>
-        )}
-
         <div className="cherry-post-actions">
           <button
-            className={saved ? 'cherry-post-action selected' : 'cherry-post-action'}
-            onClick={() => toggleSave(post)}
-            title={saved ? 'Unsave' : 'Save'}
+            className={post.likes?.includes(username) ? 'cherry-post-action selected' : 'cherry-post-action'}
+            onClick={() => toggleLike(post)}
+            aria-pressed={Boolean(post.likes?.includes(username))}
+            aria-label="Like post"
           >
-            <Bookmark size={18} fill={saved ? 'currentColor' : 'none'} />
-            <span>{saved ? 'Saved' : 'Save'}</span>
+            <Heart size={18} fill={post.likes?.includes(username) ? 'currentColor' : 'none'} />
+            <span>{post.likes?.length || 0}</span>
           </button>
 
           <button
@@ -551,31 +479,7 @@ export default function SocialFeed({
             }
           >
             <MessageCircle size={18} />
-            <span>Comment</span>
-          </button>
-
-          <button
-            className="cherry-post-action"
-            onClick={() => repost(post)}
-          >
-            <Repeat2 size={18} />
-            <span>Repost</span>
-          </button>
-
-          <button
-            className="cherry-post-action"
-            onClick={() => sharePost(post)}
-          >
-            <Share2 size={18} />
-            <span>Share</span>
-          </button>
-
-          <button
-            className="cherry-post-action"
-            onClick={() => openProfile(originalPerson)}
-          >
-            <UserRound size={18} />
-            <span>Profile</span>
+            <span>{comments.length}</span>
           </button>
         </div>
 
@@ -589,7 +493,11 @@ export default function SocialFeed({
             ))}
 
             <div className="social-comment-input">
-              {renderAvatar(profile?.photo, displayName, 'social-comment-avatar')}
+              {renderAvatar(
+                profile?.photo,
+                displayName,
+                'social-comment-avatar'
+              )}
 
               <input
                 type="text"
@@ -626,8 +534,8 @@ export default function SocialFeed({
       <div className="friends-tabs" role="tablist" aria-label="Friends sections">
         {[
           { id: 'feed', label: 'Feed' },
+          { id: 'following', label: 'Following' },
           { id: 'discover', label: 'Discover' },
-          { id: 'requests', label: 'Requests' },
         ].map(tab => (
           <button
             key={tab.id}
@@ -656,102 +564,151 @@ export default function SocialFeed({
       {/* FEED */}
       {activeTab === 'feed' && (
         <>
-          <button
-            className="friends-share-toggle"
-            onClick={() => setComposerOpen(open => !open)}
-            aria-expanded={composerOpen}
-          >
-            <span>Share a moment ♥</span>
-            <ChevronDown
-              size={18}
-              className={composerOpen ? 'rotated' : ''}
-            />
-          </button>
-
-          {composerOpen && (
-            <section className="social-composer">
-              <div className="social-composer-heading">
-                <h2>Share a moment <span>♥</span></h2>
-                <p>Every little moment deserves a place.</p>
-              </div>
-
-              <div className="social-composer-header">
-                {renderAvatar(profile?.photo, displayName)}
-                <div className="social-composer-user">
-                  <strong>{displayName}</strong>
-                  <span>Creating a little memory</span>
-                </div>
-              </div>
-
-              <input
-                ref={composerRef}
-                type="text"
-                className="social-title-input"
-                value={title}
-                onChange={event => setTitle(event.target.value)}
-                placeholder="Give this photo a title..."
-                maxLength={80}
-              />
-
-              {photo && (
-                <div className="social-photo-preview">
-                  <img src={photo} alt="Selected upload" />
-                  <button
-                    onClick={() => setPhoto('')}
-                    aria-label="Remove photo"
-                    className="social-remove-photo"
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-              )}
-
-              <div className="social-composer-actions">
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  onChange={choosePhoto}
-                />
-
-                <button
-                  className="social-photo-button"
-                  onClick={() => fileRef.current?.click()}
-                >
-                  <ImagePlus size={18} />
-                  Add a photo
-                </button>
-
-                <button className="social-post-button" onClick={createPost}>
-                  Share moment
-                  <Send size={16} />
-                </button>
-              </div>
-            </section>
-          )}
-
-          <div className="social-feed-heading">
-            <h2>Friends' moments</h2>
-            <span className="social-post-count">
-              {sortedPosts.length} {sortedPosts.length === 1 ? 'moment' : 'moments'}
-            </span>
-          </div>
-
-          {sortedPosts.length === 0 ? (
+          {socialLoading ? (
             <div className="social-empty">
-              <div className="social-empty-icon">
-                <Compass size={27} />
-              </div>
-              <h3>Your visual world starts here</h3>
-              <p>Share a moment or discover people to connect with.</p>
+              <p>Loading your encrypted moments...</p>
             </div>
           ) : (
-            <div className="cherry-masonry-feed">
-              {sortedPosts.map(renderPost)}
-            </div>
+            <>
+              <button
+                className="friends-share-toggle"
+                onClick={() => setComposerOpen(open => !open)}
+                aria-expanded={composerOpen}
+              >
+                <span>Share a moment ♥</span>
+                <ChevronDown
+                  size={18}
+                  className={composerOpen ? 'rotated' : ''}
+                />
+              </button>
+
+              {composerOpen && (
+                <section className="social-composer">
+                  <div className="social-composer-heading">
+                    <h2>Share a moment <span>♥</span></h2>
+                    <p>Every little moment deserves a place.</p>
+                  </div>
+
+                  <div className="social-composer-header">
+                    {renderAvatar(profile?.photo, displayName)}
+                    <div className="social-composer-user">
+                      <strong>{displayName}</strong>
+                      <span>Creating a little memory</span>
+                    </div>
+                  </div>
+
+                  <input
+                    ref={composerRef}
+                    type="text"
+                    className="social-title-input"
+                    value={title}
+                    onChange={event => setTitle(event.target.value)}
+                    placeholder="Give this photo a title..."
+                    maxLength={80}
+                  />
+
+                  {photo && (
+                    <div className="social-photo-preview">
+                      <img src={photo} alt="Selected upload" />
+                      <button
+                        onClick={() => setPhoto('')}
+                        aria-label="Remove photo"
+                        className="social-remove-photo"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="social-composer-actions">
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={choosePhoto}
+                    />
+
+                    <button
+                      className="social-photo-button"
+                      onClick={() => fileRef.current?.click()}
+                    >
+                      <ImagePlus size={18} />
+                      Add a photo
+                    </button>
+
+                    <button
+                      className="social-post-button"
+                      onClick={createPost}
+                    >
+                      Share moment
+                      <Send size={16} />
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              <div className="social-feed-heading">
+                <h2>Friends' moments</h2>
+                <span className="social-post-count">
+                  {sortedPosts.length} {sortedPosts.length === 1 ? 'moment' : 'moments'}
+                </span>
+              </div>
+
+              {sortedPosts.length === 0 ? (
+                <article className="cherry-friends-first-post">
+                  <div className="cherry-friends-first-post-header">
+                    {renderAvatar(profile?.photo, displayName)}
+                    <span>
+                      <strong>{displayName}</strong>
+                      <small>Your private Friends feed</small>
+                    </span>
+                    <EllipsisVertical size={18} aria-hidden="true" />
+                  </div>
+                  <p>Your first moment will live here and on your profile.</p>
+                  <img src={heroImage} alt="A quiet landscape waiting for your first memory" />
+                  <div className="cherry-friends-first-post-footer">
+                    <span><Heart size={17} /> 0</span>
+                    <span><MessageCircle size={17} /> 0</span>
+                    <button type="button" onClick={() => setComposerOpen(true)}>Create a post</button>
+                  </div>
+                </article>
+              ) : (
+                <div className="cherry-masonry-feed">
+                  {sortedPosts.map(renderPost)}
+                </div>
+              )}
+            </>
           )}
         </>
+      )}
+
+      {activeTab === 'following' && (
+        <section className="cherry-friends-section">
+          <div className="cherry-section-heading">
+            <div>
+              <h2>Following</h2>
+              <p>Moments from the people you keep close.</p>
+            </div>
+            <UserRound size={25} />
+          </div>
+
+          {followingPosts.length ? (
+            <div className="cherry-masonry-feed">
+              {followingPosts.map(renderPost)}
+            </div>
+          ) : (
+            <div className="social-empty">
+              <UserRound size={30} />
+              <h3>Your following feed is quiet</h3>
+              <p>When you connect with friends, their shared moments will appear here.</p>
+              <button type="button" className="cherry-add-friend" onClick={() => setActiveTab('discover')}>
+                <Compass size={16} />
+                Discover people
+              </button>
+            </div>
+          )}
+        </section>
       )}
 
       {/* DISCOVER */}
@@ -762,12 +719,20 @@ export default function SocialFeed({
               <h2>Discover people</h2>
               <p>Find people and explore their little worlds.</p>
             </div>
-            <Compass size={25} />
+            <button
+              type="button"
+              className="friends-requests-link"
+              onClick={() => setActiveTab('requests')}
+            >
+              Requests
+              {incomingRequests.length > 0 && <span>{incomingRequests.length}</span>}
+            </button>
           </div>
 
           <div className="cherry-friends-search">
             <Search size={18} />
             <input
+              ref={searchInputRef}
               value={search}
               onChange={event => setSearch(event.target.value)}
               placeholder="Search by name or username..."

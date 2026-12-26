@@ -1,4 +1,5 @@
 
+import { useState } from 'react';
 import {
   Plus,
   Search,
@@ -7,7 +8,8 @@ import {
   NotebookPen,
   X,
   Clock3,
-  FileText
+  FileText,
+  LockKeyhole
 } from 'lucide-react';
 
 import '../styles/cherry-notes.css';
@@ -15,7 +17,7 @@ import '../styles/cherry-notes.css';
 function formatDate(date) {
   if (!date) return 'Recently created';
 
-  const parsed = new Date(date);
+  const parsed = new Date(/^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T12:00:00` : date);
 
   if (Number.isNaN(parsed.getTime())) return '';
 
@@ -24,6 +26,16 @@ function formatDate(date) {
     month: 'short',
     year: 'numeric'
   });
+}
+
+function isSealed(note) {
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+
+  return Boolean(
+    note.availableAt &&
+    new Date(`${note.availableAt}T00:00:00`).getTime() > todayStart.getTime()
+  );
 }
 
 export default function Notes({
@@ -35,6 +47,12 @@ export default function Notes({
   onEditNote,
   onDeleteNote
 }) {
+  const [activeCategory, setActiveCategory] = useState('All');
+  const categories = ['All', 'Thoughts', 'Ideas', 'Diary'];
+  const visibleNotes = filteredNotes.filter(note =>
+    activeCategory === 'All' || (note.category || 'Thoughts') === activeCategory
+  );
+
   return (
     <div className="cherry-notes-page">
 
@@ -82,16 +100,33 @@ export default function Notes({
         </div>
       </section>
 
-      {filteredNotes.length > 0 ? (
+      <nav className="notes-category-tabs" aria-label="Note categories">
+        {categories.map(category => (
+          <button
+            key={category}
+            type="button"
+            className={activeCategory === category ? 'active' : ''}
+            aria-pressed={activeCategory === category}
+            onClick={() => setActiveCategory(category)}
+          >
+            {category}
+          </button>
+        ))}
+      </nav>
+
+      {visibleNotes.length > 0 ? (
         <section className="cherry-notes-grid">
-          {filteredNotes.map((note, index) => (
+          {visibleNotes.map((note, index) => {
+            const sealed = isSealed(note);
+
+            return (
             <article
-              className={`cherry-note-card note-colour-${index % 4}`}
+              className={`cherry-note-card note-colour-${index % 4}${sealed ? ' future-note' : ''}`}
               key={note.id}
             >
               <div className="cherry-note-card-top">
                 <div className="note-card-icon">
-                  <FileText size={17} />
+                  {sealed ? <LockKeyhole size={17} /> : <FileText size={17} />}
                 </div>
 
                 <div className="note-card-actions">
@@ -100,6 +135,7 @@ export default function Notes({
                     onClick={() => onEditNote(note)}
                     aria-label={`Edit ${note.title}`}
                     title="Edit note"
+                    disabled={sealed}
                   >
                     <Pencil size={16} />
                   </button>
@@ -119,11 +155,14 @@ export default function Notes({
                 type="button"
                 className="note-card-content"
                 onClick={() => onEditNote(note)}
+                disabled={sealed}
               >
                 <h3>{note.title || 'Untitled note'}</h3>
 
                 <p>
-                  {note.content || 'An empty note. Add your thoughts here.'}
+                  {sealed
+                    ? `Sealed until ${formatDate(note.availableAt)}`
+                    : note.content || 'An empty note. Add your thoughts here.'}
                 </p>
               </button>
 
@@ -133,16 +172,21 @@ export default function Notes({
                   {formatDate(note.updatedAt || note.createdAt)}
                 </span>
 
-                <button
-                  type="button"
-                  onClick={() => onEditNote(note)}
-                  className="note-open-link"
-                >
-                  Open note
-                </button>
+                {sealed ? (
+                  <span className="note-open-link">Sealed letter</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onEditNote(note)}
+                    className="note-open-link"
+                  >
+                    Open note
+                  </button>
+                )}
               </div>
             </article>
-          ))}
+            );
+          })}
         </section>
       ) : (
         <section className="notes-empty-state">
@@ -151,7 +195,7 @@ export default function Notes({
           </div>
 
           <h2>
-            {search ? 'No notes found' : 'Your notebook is waiting.'}
+          {search ? 'No notes found' : activeCategory === 'All' ? 'Your notebook is waiting.' : `No ${activeCategory.toLowerCase()} yet`}
           </h2>
 
           <p>

@@ -1,22 +1,34 @@
 
 import { db } from '../database/db';
 import exifr from 'exifr';
+import { getActiveMasterKey } from './localKeyService';
+import { encryptRecord, decryptRecord } from './encryptionService';
 
-// =========================================
-// OWNER VALIDATION
-// =========================================
+const VERSION = 1;
+const ALGORITHM = 'AES-GCM';
+const IV_LENGTH = 12;
+const migrationPromises = new Map();
 
 function requireOwner(ownerId) {
   if (!ownerId) {
     throw new Error('Your local CHERRY account is missing.');
   }
-
   return ownerId;
 }
 
-// =========================================
-// EXIF DATE PARSING
-// =========================================
+function requireCrypto() {
+  if (!globalThis.crypto?.subtle || !globalThis.crypto?.getRandomValues) {
+    throw new Error('Secure Web Crypto API is unavailable.');
+  }
+}
+
+function isEncryptedPhoto(photo) {
+  return Boolean(
+    photo?.encryptionVersion === VERSION &&
+    photo?.encryptedMetadata &&
+    photo?.encryptedBlob
+  );
+}
 
 function parseExifDate(value) {
   if (!value) return null;
@@ -26,21 +38,20 @@ function parseExifDate(value) {
   }
 
   if (typeof value === 'string') {
-    // EXIF format: YYYY:MM:DD HH:mm:ss
     const match = value.match(
       /^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/
     );
 
     if (match) {
-      const [, year, month, day, hour, minute, second] = match;
+      const [, y, m, d, h, min, s] = match;
 
       const date = new Date(
-        Number(year),
-        Number(month) - 1,
-        Number(day),
-        Number(hour),
-        Number(minute),
-        Number(second)
+        Number(y),
+        Number(m) - 1,
+        Number(d),
+        Number(h),
+        Number(min),
+        Number(s)
       );
 
       return Number.isNaN(date.getTime()) ? null : date;
@@ -48,13 +59,8 @@ function parseExifDate(value) {
   }
 
   const date = new Date(value);
-
   return Number.isNaN(date.getTime()) ? null : date;
 }
-
-// =========================================
-// EXIF METADATA EXTRACTION
-// =========================================
 
 async function extractExifMetadata(file) {
   try {
@@ -69,14 +75,13 @@ async function extractExifMetadata(file) {
     const gps =
       gpsResult.status === 'fulfilled' ? gpsResult.value : null;
 
-    const capturedDate =
-      parseExifDate(exif?.DateTimeOriginal) ||
-      parseExifDate(exif?.CreateDate) ||
-      parseExifDate(exif?.MediaCreateDate) ||
-      parseExifDate(exif?.ModifyDate);
-
     return {
-      capturedDate,
+      capturedDate:
+        parseExifDate(exif?.DateTimeOriginal) ||
+        parseExifDate(exif?.CreateDate) ||
+        parseExifDate(exif?.MediaCreateDate) ||
+        parseExifDate(exif?.ModifyDate),
+
       latitude: gps?.latitude ?? null,
       longitude: gps?.longitude ?? null
     };
@@ -89,35 +94,27 @@ async function extractExifMetadata(file) {
   }
 }
 
-// =========================================
-// CAPTURED DATE
-// =========================================
+function getCapturedDate(file, metadata = {}, exif = {}) {
+  const supplied = parseExifDate(metadata.capturedAt);
 
-function getCapturedDate(file, metadata = {}, exifMetadata = {}) {
-  const suppliedDate = parseExifDate(metadata.capturedAt);
-
-  if (suppliedDate) {
-    return { date: suppliedDate, source: 'provided' };
+  if (supplied) {
+    return { date: supplied, source: 'provided' };
   }
 
-  if (exifMetadata.capturedDate) {
-    return { date: exifMetadata.capturedDate, source: 'exif' };
+  if (exif.capturedDate) {
+    return { date: exif.capturedDate, source: 'exif' };
   }
 
   if (file.lastModified) {
-    const modifiedDate = new Date(file.lastModified);
+    const date = new Date(file.lastModified);
 
-    if (!Number.isNaN(modifiedDate.getTime())) {
-      return { date: modifiedDate, source: 'file-modified' };
+    if (!Number.isNaN(date.getTime())) {
+      return { date, source: 'file-modified' };
     }
   }
 
   return { date: new Date(), source: 'import-date' };
 }
-
-// =========================================
-// GPS VALIDATION
-// =========================================
 
 function validCoordinate(value, minimum, maximum) {
   if (value === null || value === undefined || value === '') {
@@ -126,39 +123,315 @@ function validCoordinate(value, minimum, maximum) {
 
   const number = Number(value);
 
-  if (!Number.isFinite(number)) return null;
-
-  return number >= minimum && number <= maximum ? number : null;
+  return Number.isFinite(number) &&
+    number >= minimum &&
+    number <= maximum
+    ? number
+    : null;
 }
-
-// =========================================
-// PHOTO FINGERPRINT
-// =========================================
 
 async function createFingerprint(file) {
-  if (globalThis.crypto?.subtle) {
-    const buffer = await file.arrayBuffer();
+  requireCrypto();
 
-    const digest = await globalThis.crypto.subtle.digest(
-      'SHA-256',
-      buffer
-    );
+  const digest = await globalThis.crypto.subtle.digest(
+    'SHA-256',
+    await file.arrayBuffer()
+  );
 
-    return Array.from(new Uint8Array(digest))
-      .map(byte => byte.toString(16).padStart(2, '0'))
-      .join('');
+  return Array.from(new Uint8Array(digest))
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function encryptBlob(blob) {
+  requireCrypto();
+
+  if (!(blob instanceof Blob)) {
+    throw new Error('A valid photo is required.');
   }
 
-  return [
-    file.name || 'photo',
-    file.size,
-    file.lastModified || 0,
-    file.type || 'unknown'
-  ].join('-');
+  const iv = globalThis.crypto.getRandomValues(
+    new Uint8Array(IV_LENGTH)
+  );
+
+  const encrypted = await globalThis.crypto.subtle.encrypt(
+    {
+      name: ALGORITHM,
+      iv,
+      tagLength: 128
+    },
+    getActiveMasterKey(),
+    await blob.arrayBuffer()
+  );
+
+  return {
+    version: VERSION,
+    algorithm: 'AES-256-GCM',
+    iv,
+    ciphertext: encrypted
+  };
+}
+
+async function decryptBlob(encryptedBlob, type) {
+  requireCrypto();
+
+  if (
+    !encryptedBlob ||
+    encryptedBlob.version !== VERSION ||
+    encryptedBlob.algorithm !== 'AES-256-GCM'
+  ) {
+    throw new Error('Invalid or unsupported encrypted photo.');
+  }
+
+  const iv = new Uint8Array(encryptedBlob.iv);
+  const ciphertext = encryptedBlob.ciphertext;
+
+  if (
+    iv.length !== IV_LENGTH ||
+    !ciphertext ||
+    ciphertext.byteLength < 16
+  ) {
+    throw new Error('The encrypted photo is damaged.');
+  }
+
+  try {
+    const decrypted = await globalThis.crypto.subtle.decrypt(
+      {
+        name: ALGORITHM,
+        iv,
+        tagLength: 128
+      },
+      getActiveMasterKey(),
+      ciphertext
+    );
+
+    return new Blob([decrypted], {
+      type: type || 'image/jpeg'
+    });
+  } catch {
+    throw new Error(
+      'Could not decrypt this photo. Check your CHERRY master key.'
+    );
+  }
+}
+
+function getLegacyMetadata(photo) {
+  const {
+    id,
+    ownerId,
+    blob,
+    ...metadata
+  } = photo;
+
+  return metadata;
+}
+
+async function createEncryptedPhoto(ownerId, blob, metadata, id) {
+  const [encryptedMetadata, encryptedBlob] = await Promise.all([
+    encryptRecord(metadata),
+    encryptBlob(blob)
+  ]);
+
+  const record = {
+    ownerId,
+    encryptionVersion: VERSION,
+    encryptedMetadata,
+    encryptedBlob
+  };
+
+  if (id !== undefined) {
+    record.id = id;
+  }
+
+  return record;
+}
+
+async function decryptPhoto(photo) {
+  if (!isEncryptedPhoto(photo)) {
+    throw new Error('This photo has not been encrypted.');
+  }
+
+  const metadata = await decryptRecord(photo.encryptedMetadata);
+
+  const blob = await decryptBlob(
+    photo.encryptedBlob,
+    metadata.type
+  );
+
+  return {
+    ...metadata,
+    id: photo.id,
+    ownerId: photo.ownerId,
+    blob
+  };
 }
 
 // =========================================
-// IMPORT ONE PHOTO
+// SAFE STAGED MIGRATION
+// =========================================
+
+async function migrateExistingPhotos(ownerId) {
+  const owner = requireOwner(ownerId);
+
+  const markerKey =
+    `cherry-photo-library-encryption-v1:${owner}`;
+
+  const marker = await db.appMeta.get(markerKey);
+
+  if (marker) return;
+
+  const originals = await db.photoLibrary
+    .where('ownerId')
+    .equals(owner)
+    .toArray();
+
+  const replacements = await Promise.all(
+    originals.map(async original => {
+      let blob;
+      let metadata;
+
+      if (isEncryptedPhoto(original)) {
+        const decrypted = await decryptPhoto(original);
+
+        blob = decrypted.blob;
+        metadata = { ...decrypted };
+
+        delete metadata.id;
+        delete metadata.ownerId;
+        delete metadata.blob;
+      } else {
+        blob = original.blob;
+        metadata = getLegacyMetadata(original);
+      }
+
+      if (!(blob instanceof Blob) || blob.size === 0) {
+        throw new Error(
+          `Photo ${original.id} does not contain a valid image.`
+        );
+      }
+
+      const encrypted = await createEncryptedPhoto(
+        owner,
+        blob,
+        metadata,
+        original.id
+      );
+
+      const verified = await decryptPhoto(encrypted);
+
+      if (
+        verified.blob.size !== blob.size ||
+        verified.blob.type !== blob.type
+      ) {
+        throw new Error(
+          `Photo ${original.id} failed encryption verification.`
+        );
+      }
+
+      const [originalFingerprint, verifiedFingerprint] =
+        await Promise.all([
+          createFingerprint(blob),
+          createFingerprint(verified.blob)
+        ]);
+
+      if (originalFingerprint !== verifiedFingerprint) {
+        throw new Error(
+          `Photo ${original.id} failed integrity verification.`
+        );
+      }
+
+      return {
+        original,
+        originalFingerprint,
+        encrypted
+      };
+    })
+  );
+
+  // Verify originals again BEFORE opening the transaction.
+  // Cryptographic operations must stay outside IndexedDB transactions.
+  for (const item of replacements) {
+    const current = await db.photoLibrary.get(item.original.id);
+
+    if (
+      !current ||
+      current.ownerId !== owner ||
+      !(current.blob instanceof Blob)
+    ) {
+      throw new Error('An original photo is missing or changed.');
+    }
+
+    const currentFingerprint = await createFingerprint(current.blob);
+
+    if (
+      currentFingerprint !== item.originalFingerprint ||
+      JSON.stringify(getLegacyMetadata(current)) !==
+        JSON.stringify(getLegacyMetadata(item.original))
+    ) {
+      throw new Error(
+        'An original photo changed during migration. Please try again.'
+      );
+    }
+  }
+
+  // Stage encrypted copies atomically.
+  // Original plaintext records are deliberately preserved.
+  await db.transaction(
+    'rw',
+    db.appMeta,
+    db.photoLibrary,
+    db.photoLibrarySecure,
+    async () => {
+      if (await db.appMeta.get(markerKey)) return;
+
+      for (const item of replacements) {
+        const current = await db.photoLibrary.get(item.original.id);
+
+        if (
+          !current ||
+          current.ownerId !== owner ||
+          !(current.blob instanceof Blob) ||
+          current.blob.size !== item.original.blob.size ||
+          current.blob.type !== item.original.blob.type ||
+          current.updatedAt !== item.original.updatedAt
+        ) {
+          throw new Error(
+            'An original photo changed during migration. Please try again.'
+          );
+        }
+
+        await db.photoLibrarySecure.put(item.encrypted);
+      }
+
+      await db.appMeta.put({
+        key: markerKey,
+        ownerId: owner,
+        completedAt: new Date().toISOString(),
+        encryptedPhotos: replacements.length,
+        originalsPreserved: true,
+        version: VERSION
+      });
+    }
+  );
+}
+
+async function ensurePhotosEncrypted(ownerId) {
+  const owner = requireOwner(ownerId);
+
+  if (!migrationPromises.has(owner)) {
+    const migration = migrateExistingPhotos(owner).catch(error => {
+      migrationPromises.delete(owner);
+      throw error;
+    });
+
+    migrationPromises.set(owner, migration);
+  }
+
+  return migrationPromises.get(owner);
+}
+
+// =========================================
+// IMPORT
 // =========================================
 
 async function importOne(ownerId, file, metadata = {}) {
@@ -172,39 +445,30 @@ async function importOne(ownerId, file, metadata = {}) {
 
   const fingerprint = await createFingerprint(file);
 
-  const existing = await db.photoLibrary
+  const existingPhotos = await db.photoLibrarySecure
     .where('ownerId')
     .equals(ownerId)
-    .filter(photo => photo.fingerprint === fingerprint)
-    .first();
+    .toArray();
 
-  if (existing) {
-    return {
-      status: 'duplicate',
-      id: existing.id,
-      name: file.name
-    };
+  for (const stored of existingPhotos) {
+    const existing = await decryptPhoto(stored);
+
+    if (
+      !existing.deletedAt &&
+      existing.fingerprint === fingerprint
+    ) {
+      return {
+        status: 'duplicate',
+        id: existing.id,
+        name: file.name
+      };
+    }
   }
 
-  const exifMetadata = await extractExifMetadata(file);
-
-  const captured = getCapturedDate(file, metadata, exifMetadata);
-
-  const latitude = validCoordinate(
-    metadata.latitude ?? exifMetadata.latitude,
-    -90,
-    90
-  );
-
-  const longitude = validCoordinate(
-    metadata.longitude ?? exifMetadata.longitude,
-    -180,
-    180
-  );
+  const exif = await extractExifMetadata(file);
+  const captured = getCapturedDate(file, metadata, exif);
 
   const record = {
-    ownerId,
-    blob: file,
     name: file.name || 'cherry-photo',
     type: file.type || 'image/jpeg',
     size: file.size,
@@ -214,17 +478,33 @@ async function importOne(ownerId, file, metadata = {}) {
     month: captured.date.getMonth() + 1,
     capturedAtSource: captured.source,
 
-    latitude,
-    longitude,
+    latitude: validCoordinate(
+      metadata.latitude ?? exif.latitude,
+      -90,
+      90
+    ),
+
+    longitude: validCoordinate(
+      metadata.longitude ?? exif.longitude,
+      -180,
+      180
+    ),
+
     locationName: metadata.locationName || null,
     caption: metadata.caption || '',
-
     fingerprint,
+
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   };
 
-  const id = await db.photoLibrary.add(record);
+  const encrypted = await createEncryptedPhoto(
+    ownerId,
+    file,
+    record
+  );
+
+  const id = await db.photoLibrarySecure.add(encrypted);
 
   return {
     status: 'imported',
@@ -234,14 +514,16 @@ async function importOne(ownerId, file, metadata = {}) {
 }
 
 // =========================================
-// PHOTO LIBRARY SERVICE
+// PUBLIC SERVICE
 // =========================================
 
 export const photoLibraryService = {
 
-  // Import multiple photos
   async importMany(ownerId, files, metadata = {}) {
     const owner = requireOwner(ownerId);
+
+    await ensurePhotosEncrypted(owner);
+
     const results = [];
 
     for (const file of Array.from(files || [])) {
@@ -251,13 +533,9 @@ export const photoLibraryService = {
             ? metadata(file)
             : metadata;
 
-        const result = await importOne(
-          owner,
-          file,
-          fileMetadata || {}
+        results.push(
+          await importOne(owner, file, fileMetadata || {})
         );
-
-        results.push(result);
       } catch (error) {
         results.push({
           status: 'failed',
@@ -269,47 +547,64 @@ export const photoLibraryService = {
 
     return {
       results,
-      imported: results.filter(item => item.status === 'imported').length,
-      duplicates: results.filter(item => item.status === 'duplicate').length,
-      failed: results.filter(item => item.status === 'failed').length
+      imported: results.filter(x => x.status === 'imported').length,
+      duplicates: results.filter(x => x.status === 'duplicate').length,
+      failed: results.filter(x => x.status === 'failed').length
     };
   },
 
-  // Get all photos belonging to the account
   async getAll(ownerId) {
     const owner = requireOwner(ownerId);
 
-    const photos = await db.photoLibrary
+    await ensurePhotosEncrypted(owner);
+
+    const stored = await db.photoLibrarySecure
       .where('ownerId')
       .equals(owner)
       .toArray();
 
-    return photos.sort((a, b) =>
-      String(b.capturedAt || '').localeCompare(
-        String(a.capturedAt || '')
-      )
+    const photos = await Promise.all(
+      stored.map(decryptPhoto)
     );
+
+    return photos
+      .filter(photo => !photo.deletedAt)
+      .sort((a, b) =>
+        String(b.capturedAt || '').localeCompare(
+          String(a.capturedAt || '')
+        )
+      );
   },
 
-  // Get one photo
   async get(ownerId, photoId) {
     const owner = requireOwner(ownerId);
-    const photo = await db.photoLibrary.get(photoId);
 
-    if (!photo || photo.ownerId !== owner) {
-      return null;
-    }
+    await ensurePhotosEncrypted(owner);
 
-    return photo;
+    const stored = await db.photoLibrarySecure.get(photoId);
+
+    if (!stored || stored.ownerId !== owner) return null;
+
+    const photo = await decryptPhoto(stored);
+
+    return photo.deletedAt ? null : photo;
   },
 
-  // Update photo details
   async updateDetails(ownerId, photoId, details = {}) {
     const owner = requireOwner(ownerId);
-    const photo = await db.photoLibrary.get(photoId);
 
-    if (!photo || photo.ownerId !== owner) {
+    await ensurePhotosEncrypted(owner);
+
+    const stored = await db.photoLibrarySecure.get(photoId);
+
+    if (!stored || stored.ownerId !== owner) {
       throw new Error('Photo not found in your CHERRY library.');
+    }
+
+    const photo = await decryptPhoto(stored);
+
+    if (photo.deletedAt) {
+      throw new Error('This photo has been deleted.');
     }
 
     const updates = {};
@@ -331,15 +626,15 @@ export const photoLibraryService = {
     }
 
     if (Object.hasOwn(details, 'capturedAt')) {
-      const correctedDate = parseExifDate(details.capturedAt);
+      const date = parseExifDate(details.capturedAt);
 
-      if (!correctedDate) {
+      if (!date) {
         throw new Error('Please enter a valid photo date and time.');
       }
 
-      updates.capturedAt = correctedDate.toISOString();
-      updates.year = correctedDate.getFullYear();
-      updates.month = correctedDate.getMonth() + 1;
+      updates.capturedAt = date.toISOString();
+      updates.year = date.getFullYear();
+      updates.month = date.getMonth() + 1;
       updates.capturedAtSource = 'user-edited';
     }
 
@@ -347,27 +642,67 @@ export const photoLibraryService = {
       return photo;
     }
 
-    updates.updatedAt = new Date().toISOString();
+    const updatedMetadata = {
+      ...photo,
+      ...updates,
+      updatedAt: new Date().toISOString()
+    };
 
-    await db.photoLibrary.update(photoId, updates);
+    delete updatedMetadata.id;
+    delete updatedMetadata.ownerId;
+    delete updatedMetadata.blob;
+
+    const replacement = await createEncryptedPhoto(
+      owner,
+      photo.blob,
+      updatedMetadata,
+      photoId
+    );
+
+    await db.photoLibrarySecure.put(replacement);
 
     return {
-      ...photo,
-      ...updates
+      ...updatedMetadata,
+      id: photoId,
+      ownerId: owner,
+      blob: photo.blob
     };
   },
 
-  // Delete photo
   async delete(ownerId, photoId) {
     const owner = requireOwner(ownerId);
-    const photo = await db.photoLibrary.get(photoId);
 
-    if (!photo || photo.ownerId !== owner) {
+    await ensurePhotosEncrypted(owner);
+
+    const stored = await db.photoLibrarySecure.get(photoId);
+
+    if (!stored || stored.ownerId !== owner) {
       return false;
     }
 
-    await db.photoLibrary.delete(photoId);
+    const photo = await decryptPhoto(stored);
 
+    if (photo.deletedAt) return false;
+
+    const metadata = { ...photo };
+
+    delete metadata.id;
+    delete metadata.ownerId;
+    delete metadata.blob;
+
+    metadata.deletedAt = new Date().toISOString();
+    metadata.updatedAt = metadata.deletedAt;
+
+    const replacement = await createEncryptedPhoto(
+      owner,
+      photo.blob,
+      metadata,
+      photoId
+    );
+
+    await db.photoLibrarySecure.put(replacement);
+
+    // Original plaintext is retained until verified backup cleanup.
     return true;
   }
 };

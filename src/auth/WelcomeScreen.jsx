@@ -1,77 +1,83 @@
+import { useState } from 'react';
+import { Heart, LockKeyhole, Sprout } from 'lucide-react';
 
-export default function WelcomeScreen({
-  onSignup,
-  onLogin,
-  onDevelopmentEntry
-}) {
+const slides = [
+  {
+    eyebrow: 'A SPACE THAT IS YOURS',
+    title: 'Your story deserves a beautiful space.',
+    body: 'CHERRY helps you preserve memories, thoughts and moments that matter.',
+    icon: Sprout,
+    button: 'Get Started'
+  },
+  {
+    eyebrow: 'PRIVATE BY DESIGN',
+    title: 'Private by design',
+    body: 'Your data is encrypted and only you can access it. Always.',
+    icon: LockKeyhole,
+    button: 'Next'
+  },
+  {
+    eyebrow: 'MADE TO LAST',
+    title: 'Memories that last forever.',
+    body: 'Organize, rediscover and relive your special moments anytime.',
+    icon: Heart,
+    button: "Let's Go"
+  }
+];
+
+export default function WelcomeScreen({ onComplete }) {
+  const [activeSlide, setActiveSlide] = useState(0);
+  const slide = slides[activeSlide];
+  const Icon = slide.icon;
+
+  function advance() {
+    if (activeSlide < slides.length - 1) {
+      setActiveSlide(current => current + 1);
+      return;
+    }
+
+    onComplete?.();
+  }
+
   return (
-    <main className="cherry-welcome-screen">
-      <div className="welcome-card">
-        <div className="welcome-logo">
-          <svg
-            viewBox="0 0 48 48"
-            width="64"
-            height="64"
-            fill="none"
-          >
-            <path
-              d="M23.5 17.5C22 10.5 25 6 31.5 4"
-              stroke="#397d76"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-            />
-            <path
-              d="M27 10C31 4 37 5 39 8C35 12 31 13 27 10Z"
-              fill="#397d76"
-            />
-            <path
-              d="M23.5 17.5C17 13 10 15 8 22C5 31 12 40 20 39C26 38 28 32 25 25"
-              fill="#963d50"
-            />
-            <path
-              d="M24 17.5C30 13 38 15 40 22C43 31 36 40 28 39C22 38 20 32 23 25"
-              fill="#b64e61"
-            />
-          </svg>
+    <main className="cherry-welcome-screen onboarding-screen">
+      <section className={`welcome-card onboarding-card onboarding-slide-${activeSlide + 1}`}>
+        <div className="onboarding-wordmark" aria-label="CHERRY">
+          <Sprout size={24} strokeWidth={1.5} />
+          <span>CHERRY</span>
         </div>
 
-        <h1>CHERRY</h1>
+        <div className="onboarding-art" aria-hidden="true">
+          <span className="onboarding-leaf onboarding-leaf-one" />
+          <span className="onboarding-leaf onboarding-leaf-two" />
+          <span className="onboarding-leaf onboarding-leaf-three" />
+          <div className="onboarding-icon"><Icon size={34} strokeWidth={1.5} /></div>
+          <span className="onboarding-berry onboarding-berry-one" />
+          <span className="onboarding-berry onboarding-berry-two" />
+        </div>
 
-        <p className="welcome-tagline">
-          Your personal space.
-        </p>
+        <div className="onboarding-copy">
+          <span className="onboarding-eyebrow">{slide.eyebrow}</span>
+          <h1>{slide.title}</h1>
+          <p>{slide.body}</p>
+        </div>
 
-        <span>
-          A little space for everything that matters.
-        </span>
+        <div className="onboarding-progress" aria-label={`Step ${activeSlide + 1} of ${slides.length}`}>
+          {slides.map((item, index) => (
+            <span key={item.eyebrow} className={index === activeSlide ? 'active' : ''} />
+          ))}
+        </div>
 
-        <button
-          className="primary-button"
-          onClick={onSignup}
-        >
-          Create an account
+        <button type="button" className="primary-button onboarding-continue" onClick={advance}>
+          {slide.button}
         </button>
 
-        <button
-          className="secondary-button"
-          onClick={onLogin}
-        >
-          I already have an account
-        </button>
-
-        {onDevelopmentEntry && (
-          <button
-            className="secondary-button"
-            onClick={onDevelopmentEntry}
-          >
-            Continue in development mode
+        {activeSlide > 0 && (
+          <button type="button" className="onboarding-skip" onClick={() => setActiveSlide(0)}>
+            Back to the beginning
           </button>
         )}
-
-        <p className="welcome-footer">
-          Your memories. Your moments. Your CHERRY.
-        </p>
-      </div>
+      </section>
     </main>
   );
 }

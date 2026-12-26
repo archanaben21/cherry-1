@@ -1,13 +1,11 @@
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
   House,
   Compass,
-  NotebookPen,
   Users,
   UserRound,
   MapPin,
-  Layers3,
   Plus,
   Search,
   Trash2,
@@ -31,6 +29,8 @@ import { localPhotoService } from './services/localPhotoService';
 import { photoService } from './services/photoService';
 import { photoLibraryService } from './services/photoLibraryService';
 import { profilePostsService } from './services/profilePosts';
+import { loadSocialData, saveSocialData } from './services/socialPosts';
+import { loadProfile, saveProfile } from './services/profileService';
 
 import MemoryMap from './components/MemoryMap';
 import SocialFeed from './components/SocialFeed';
@@ -41,6 +41,8 @@ import HomeDashboard from './components/HomeDashboard';
 import ItemEditor from './components/ItemEditor';
 import PhotoLibrary from './components/PhotoLibrary';
 import Notes from './components/Notes';
+import FutureLetters from './components/FutureLetters';
+import MemoryAssistant from './components/MemoryAssistant';
 
 import './styles/cherry.css';
 import './styles/cherry-layout.css';
@@ -50,6 +52,7 @@ import './styles/cherry-social.css';
 import './styles/cherry-settings.css';
 import './styles/cherry-themes.css';
 import './styles/cherry-home.css';
+import './styles/cherry-design.css';
 
 const emptyMemory = {
   title: '',
@@ -66,7 +69,9 @@ const emptyMemory = {
 
 const emptyNote = {
   title: '',
-  content: ''
+  content: '',
+  category: 'Thoughts',
+  availableAt: ''
 };
 
 const emptyCollection = {
@@ -77,7 +82,6 @@ const emptyCollection = {
 const navigation = [
   { id: 'home', label: 'Home', icon: House },
   { id: 'explore', label: 'Explore', icon: Compass },
-  { id: 'notes', label: 'Notes', icon: NotebookPen },
   { id: 'social', label: 'Friends', icon: Users },
   { id: 'profile', label: 'Profile', icon: UserRound }
 ];
@@ -125,6 +129,35 @@ function CherryMark() {
   );
 }
 
+function getChapterSummary(collection, memories) {
+  const ids = new Set(collection.memoryIds || []);
+  const chapterMemories = memories.filter(memory => ids.has(memory.id));
+  const years = chapterMemories
+    .map(memory => new Date(memory.date || memory.createdAt || '').getFullYear())
+    .filter(year => Number.isFinite(year) && year > 0);
+  const firstYear = years.length ? Math.min(...years) : null;
+  const lastYear = years.length ? Math.max(...years) : null;
+
+  return {
+    count: chapterMemories.length,
+    coverPhoto: chapterMemories.find(memory => memory.photo)?.photo || '',
+    years: firstYear
+      ? firstYear === lastYear
+        ? String(firstYear)
+        : `${firstYear} – ${lastYear}`
+      : 'Your story'
+  };
+}
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Could not read this photo.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function App({ user, onLogout, onLock }) {
   const ownerId = user?.id;
   const isLocalMode = user?.isLocal === true;
@@ -135,7 +168,6 @@ export default function App({ user, onLogout, onLock }) {
       : 'cherry-profile';
 
   const localPhotoUrlsRef = useRef(new Set());
-  const profilePhotoInputRef = useRef(null);
 
   const [page, setPage] = useState('home');
 
@@ -144,6 +176,7 @@ export default function App({ user, onLogout, onLock }) {
   const [collections, setCollections] = useState([]);
 
   const [search, setSearch] = useState('');
+  const [isExploreSearchOpen, setIsExploreSearchOpen] = useState(false);
 
   const [editorType, setEditorType] = useState(null);
   const [returnPage, setReturnPage] = useState('home');
@@ -159,14 +192,33 @@ export default function App({ user, onLogout, onLock }) {
   const [isSaving, setIsSaving] = useState(false);
 
   const [selectedCollection, setSelectedCollection] = useState(null);
-  const [exploreView, setExploreView] = useState('overview');
+  const [exploreView, setExploreView] = useState('memories');
+  const [isMemoryAssistantOpen, setIsMemoryAssistantOpen] = useState(false);
+  const exploreSearchRef = useRef(null);
 
   const [socialAddTrigger, setSocialAddTrigger] = useState(0);
+  const [socialSearchTrigger, setSocialSearchTrigger] = useState(0);
   const [socialPhotoToShare, setSocialPhotoToShare] = useState(null);
 
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profilePostsRefreshTrigger, setProfilePostsRefreshTrigger] =
     useState(0);
+  const [profilePostCount, setProfilePostCount] = useState(0);
+  const [isPostComposerOpen, setIsPostComposerOpen] = useState(false);
+  const [profilePostFile, setProfilePostFile] = useState(null);
+  const [profilePostPreview, setProfilePostPreview] = useState('');
+  const [profilePostCaption, setProfilePostCaption] = useState('');
+  const [profilePostSaving, setProfilePostSaving] = useState(false);
+
+  useEffect(() => {
+    if (!profilePostFile) {
+      setProfilePostPreview('');
+      return;
+    }
+    const url = URL.createObjectURL(profilePostFile);
+    setProfilePostPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [profilePostFile]);
 
   // Camera photo and multi-page photo workflow.
   const [capturedPhoto, setCapturedPhoto] = useState(null);
@@ -179,48 +231,98 @@ export default function App({ user, onLogout, onLock }) {
   // CHERRY + AQUA THEME SYSTEM
   // =========================================
 
-  const [theme, setTheme] = useState(() => {
-    try {
-      const preferences = JSON.parse(
-        localStorage.getItem('cherry-settings') || '{}'
-      );
-
-      return preferences.theme === 'aqua' ? 'aqua' : 'cherry';
-    } catch {
-      return 'cherry';
-    }
-  });
+  const [theme, setTheme] = useState('cherry');
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
+  useEffect(() => {
+    if (page === 'explore' && exploreView === 'memories' && isExploreSearchOpen) {
+      exploreSearchRef.current?.focus();
+    }
+  }, [page, exploreView, isExploreSearchOpen]);
+
   // =========================================
-  // PROFILE
+  // ENCRYPTED PROFILE
   // =========================================
 
-  const [profile, setProfile] = useState(() => {
-    try {
-      return {
-        displayName: 'Your name',
-        username: '',
-        email: '',
-        bio: '',
-        isPrivate: true,
-        photo: '',
-        ...JSON.parse(localStorage.getItem(profileStorageKey) || '{}')
-      };
-    } catch {
-      return {
-        displayName: 'Your name',
-        username: '',
-        email: '',
-        bio: '',
-        isPrivate: true,
-        photo: ''
-      };
-    }
+  const [profile, setProfile] = useState({
+    displayName: 'Your name',
+    username: '',
+    email: '',
+    bio: '',
+    isPrivate: true,
+    photo: ''
   });
+
+  const [isProfileLoading, setIsProfileLoading] = useState(true);
+  const [profileLoadError, setProfileLoadError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadEncryptedProfile() {
+      setIsProfileLoading(true);
+      setProfileLoadError('');
+
+      try {
+        if (!ownerId) {
+          throw new Error('Your CHERRY account is not available.');
+        }
+
+        const savedProfile = await loadProfile(
+          ownerId,
+          profileStorageKey
+        );
+
+        if (active) {
+          setProfile(savedProfile);
+        }
+      } catch (error) {
+        console.error('Could not load encrypted profile:', error);
+
+        if (active) {
+          setProfileLoadError(
+            error.message || 'Could not load your profile.'
+          );
+        }
+      } finally {
+        if (active) {
+          setIsProfileLoading(false);
+        }
+      }
+    }
+
+    loadEncryptedProfile();
+
+    return () => {
+      active = false;
+    };
+  }, [ownerId, profileStorageKey]);
+
+  async function handleProfileSave(updatedProfile) {
+    try {
+      const savedProfile = await saveProfile(
+        ownerId,
+        updatedProfile
+      );
+
+      setProfile(savedProfile);
+      setIsEditingProfile(false);
+
+      return true;
+    } catch (error) {
+      console.error('Could not save encrypted profile:', error);
+
+      alert(
+        error.message ||
+        'Could not save your profile. Try using a smaller photo.'
+      );
+
+      return false;
+    }
+  }
 
   // =========================================
   // PHOTO CLEANUP
@@ -406,7 +508,8 @@ export default function App({ user, onLogout, onLock }) {
     setSelectedCollection(null);
 
     if (nextPage === 'explore') {
-      setExploreView('overview');
+      setExploreView('memories');
+      setIsExploreSearchOpen(false);
     }
   }
 
@@ -422,8 +525,8 @@ export default function App({ user, onLogout, onLock }) {
         return;
       }
 
-      if (exploreView !== 'overview') {
-        setExploreView('overview');
+      if (exploreView !== 'memories') {
+        setExploreView('memories');
         return;
       }
     }
@@ -448,6 +551,11 @@ export default function App({ user, onLogout, onLock }) {
     }
 
     if (page === 'notes') {
+      openNew('note');
+      return;
+    }
+
+    if (page === 'letters') {
       openNew('note');
       return;
     }
@@ -479,6 +587,19 @@ export default function App({ user, onLogout, onLock }) {
 
     setReturnPage(page);
     setEditorType(type);
+  }
+
+  function openFutureLetter() {
+    const availableDate = new Date();
+    availableDate.setDate(availableDate.getDate() + 1);
+    const localDate = [
+      availableDate.getFullYear(),
+      String(availableDate.getMonth() + 1).padStart(2, '0'),
+      String(availableDate.getDate()).padStart(2, '0')
+    ].join('-');
+
+    openNew('note');
+    setForm({ ...emptyNote, availableAt: localDate });
   }
 
   function openEdit(type, item) {
@@ -617,30 +738,65 @@ export default function App({ user, onLogout, onLock }) {
     }
   }
 
-  // =========================================
-  // ADD PHOTO DIRECTLY FROM PROFILE
-  // =========================================
+  function openProfilePostComposer() {
+    setPage('profile');
+    setIsEditingProfile(false);
+    setProfilePostFile(null);
+    setProfilePostCaption('');
+    setIsPostComposerOpen(true);
+  }
 
-  async function handleProfilePhotoSelection(event) {
-    const file = event.target.files?.[0];
-
-    event.target.value = '';
-
-    if (!file) return;
-
-    if (!file.type?.startsWith('image/')) {
-      alert('Please select an image file.');
+  async function saveProfilePost() {
+    if (!profilePostFile || profilePostSaving) return;
+    if (profilePostFile.size > 3 * 1024 * 1024) {
+      alert('Choose a photo smaller than 3 MB so it can also appear in Friends.');
       return;
     }
 
+    let profilePostId = null;
     try {
-      await profilePostsService.add(ownerId, file);
+      setProfilePostSaving(true);
+      profilePostId = await profilePostsService.add(
+        ownerId,
+        profilePostFile,
+        profilePostCaption
+      );
 
+      const photo = await fileToDataUrl(profilePostFile);
+      const socialData = await loadSocialData(ownerId);
+      const socialPost = {
+        id: `profile-${profilePostId}`,
+        author: profile.displayName || 'Your name',
+        username: profile.username || 'your-collection',
+        avatar: profile.photo || '',
+        title: profilePostCaption.trim(),
+        caption: profilePostCaption.trim(),
+        photo,
+        createdAt: Date.now(),
+        likes: [],
+        comments: [],
+        repostOf: null
+      };
+
+      await saveSocialData(ownerId, {
+        posts: [socialPost, ...socialData.posts]
+      });
+
+      setIsPostComposerOpen(false);
+      setProfilePostFile(null);
+      setProfilePostCaption('');
       setProfilePostsRefreshTrigger(value => value + 1);
-      alert('Photo added to your private Profile Posts!');
     } catch (error) {
-      console.error('Could not save private profile photo:', error);
-      alert(error.message || 'Could not add this profile photo.');
+      if (profilePostId !== null) {
+        try {
+          await profilePostsService.delete(ownerId, profilePostId);
+        } catch (rollbackError) {
+          console.error('Could not roll back profile post:', rollbackError);
+        }
+      }
+      alert(error.message || 'Could not create this profile post.');
+    } finally {
+      setProfilePostSaving(false);
     }
   }
 
@@ -952,6 +1108,23 @@ export default function App({ user, onLogout, onLock }) {
       .includes(search.toLowerCase())
   );
 
+  const memoryTimeline = filteredMemories.reduce((groups, memory) => {
+    const rawDate = memory.date || memory.createdAt;
+    const date = rawDate ? new Date(rawDate) : null;
+    const year = date && !Number.isNaN(date.getTime())
+      ? String(date.getFullYear())
+      : 'Undated';
+
+    (groups[year] ||= []).push(memory);
+    return groups;
+  }, {});
+
+  const timelineYears = Object.entries(memoryTimeline).sort(([yearA], [yearB]) => {
+    if (yearA === 'Undated') return 1;
+    if (yearB === 'Undated') return -1;
+    return Number(yearB) - Number(yearA);
+  });
+
   const filteredNotes = notes.filter(item =>
     `${item.title || ''} ${item.content || ''}`
       .toLowerCase()
@@ -971,16 +1144,14 @@ export default function App({ user, onLogout, onLock }) {
   const pageTitle =
     page === 'settings'
       ? 'Settings'
+      : page === 'notes'
+        ? 'Notes'
+      : page === 'letters'
+        ? 'Future Letters'
       : page === 'profile' && isEditingProfile
         ? 'Edit Profile'
-        : page === 'explore' && exploreView === 'maps'
-          ? 'Map'
-          : page === 'explore' && exploreView === 'collections'
-            ? 'Collections'
-            : page === 'explore' && exploreView === 'favorites'
-              ? 'Favorites'
-              : page === 'explore' && exploreView === 'memories'
-                ? 'Memory'
+        : page === 'explore'
+          ? 'Explore'
                 : navigation.find(item => item.id === page)?.label || 'Home';
 
   // =========================================
@@ -1006,11 +1177,47 @@ export default function App({ user, onLogout, onLock }) {
   }
 
   // =========================================
+  // PROFILE LOADING CHECK
+  // =========================================
+
+  if (isProfileLoading) {
+    return (
+      <main className="cherry-welcome-screen">
+        <section className="welcome-card">
+          <h1>CHERRY</h1>
+          <p>Unlocking your private space...</p>
+        </section>
+      </main>
+    );
+  }
+
+  if (profileLoadError) {
+    return (
+      <main className="cherry-welcome-screen">
+        <section className="welcome-card">
+          <h1>CHERRY</h1>
+
+          <p className="auth-error">
+            {profileLoadError}
+          </p>
+
+          <button
+            className="primary-button"
+            onClick={() => window.location.reload()}
+          >
+            Try again
+          </button>
+        </section>
+      </main>
+    );
+  }
+
+  // =========================================
   // MAIN APPLICATION
   // =========================================
 
   return (
-    <div className="app-shell">
+    <div className="app-shell theme-light">
 
       {editorType ? (
         <main className="main-area">
@@ -1053,16 +1260,28 @@ export default function App({ user, onLogout, onLock }) {
 
             <nav className="navigation">
               {navigation.map(({ id, label, icon: Icon }) => (
-                <button
-                  key={id}
-                  className={
-                    page === id ? 'nav-item active' : 'nav-item'
-                  }
-                  onClick={() => navigate(id)}
-                >
-                  <Icon size={19} strokeWidth={1.8} />
-                  {label}
-                </button>
+                <Fragment key={id}>
+                  <button
+                    className={
+                      page === id ? 'nav-item active' : 'nav-item'
+                    }
+                    onClick={() => navigate(id)}
+                  >
+                    <Icon size={19} strokeWidth={1.8} />
+                    {label}
+                  </button>
+                  {id === 'explore' && (
+                    <button
+                      type="button"
+                      className="nav-create-button"
+                      onClick={openProfilePostComposer}
+                      aria-label="Create a profile post"
+                      title="Create a profile post"
+                    >
+                      <Plus size={23} strokeWidth={1.8} />
+                    </button>
+                  )}
+                </Fragment>
               ))}
             </nav>
 
@@ -1112,14 +1331,14 @@ export default function App({ user, onLogout, onLock }) {
                 className={`page-header ${
                   page === 'home' ? 'cherry-home-page-header' : ''
                 } ${
-                  page === 'explore' && exploreView === 'overview'
+                  page === 'explore'
                     ? 'cherry-explore-page-header'
                     : ''
-                }`}
+                } ${page === 'profile' ? 'cherry-profile-page-header' : ''} ${page === 'social' ? 'cherry-friends-page-header' : ''}`}
               >
                 <div className="page-header-left">
-                  {page === 'home' ||
-                  (page === 'explore' && exploreView === 'overview') ? (
+                  {['home', 'notes', 'friends', 'social', 'profile'].includes(page) ||
+                  page === 'explore' ? (
                     <span className="home-header-spacer" />
                   ) : (
                     <button
@@ -1156,43 +1375,54 @@ export default function App({ user, onLogout, onLock }) {
                     >
                       <UserRound size={20} />
                     </button>
-                  ) : page === 'notes' ? (
+                  ) : page === 'social' ? (
+                    <button
+                      className="page-header-button"
+                      onClick={() => setSocialSearchTrigger(value => value + 1)}
+                      aria-label="Search friends"
+                      title="Search friends"
+                    >
+                      <Search size={20} />
+                    </button>
+                  ) : page === 'explore' && exploreView === 'memories' ? (
+                    <div className="explore-header-actions">
+                      <button
+                        className={`page-header-button explore-assistant-toggle ${isMemoryAssistantOpen ? 'active' : ''}`}
+                        onClick={() => setIsMemoryAssistantOpen(open => !open)}
+                        aria-label={isMemoryAssistantOpen ? 'Close Memory Discovery' : 'Open Memory Discovery'}
+                        title="Memory Discovery"
+                      >
+                        <Sparkles size={18} />
+                      </button>
+                      <button
+                        className="page-header-button explore-search-toggle"
+                        onClick={() => {
+                          if (isExploreSearchOpen) setSearch('');
+                          setIsExploreSearchOpen(!isExploreSearchOpen);
+                        }}
+                        aria-label={isExploreSearchOpen ? 'Close memory search' : 'Search memories'}
+                        title="Search memories"
+                      >
+                        {isExploreSearchOpen ? <X size={20} /> : <Search size={20} />}
+                      </button>
+                    </div>
+                  ) : page === 'notes' || page === 'letters' ? (
                     <button
                       className="page-header-button primary"
                       onClick={handleHeaderAdd}
-                      aria-label="Create a new note"
-                      title="New Note"
+                      aria-label={page === 'letters' ? 'Write a future letter' : 'Create a note'}
+                      title={page === 'letters' ? 'Write a future letter' : 'New note'}
                     >
                       <Plus size={20} />
                     </button>
-                  ) : page === 'social' ? (
+                  ) : page === 'profile' ? (
                     <button
                       className="page-header-button"
                       onClick={() => navigate('settings')}
                       aria-label="Open settings"
                       title="Settings"
                     >
-                      <SettingsIcon size={20} />
-                    </button>
-                  ) : page === 'profile' ? (
-                    <button
-                      className="page-header-button primary"
-                      onClick={handleHeaderAdd}
-                      aria-label="Edit profile"
-                      title="Edit profile"
-                    >
-                      <Pencil size={19} />
-                    </button>
-                  ) : page === 'explore' &&
-                    exploreView !== 'favorites' &&
-                    exploreView !== 'memories' ? (
-                    <button
-                      className="page-header-button primary"
-                      onClick={handleHeaderAdd}
-                      aria-label="Add"
-                      title="Add"
-                    >
-                      <Plus size={20} />
+                      <SettingsIcon size={19} />
                     </button>
                   ) : null}
                 </div>
@@ -1210,7 +1440,9 @@ export default function App({ user, onLogout, onLock }) {
                   search={search}
                   setSearch={setSearch}
                   onAddMemory={() => openNew('memory')}
-                  onAddNote={() => navigate('notes')}
+                  onAddNote={() => openNew('note')}
+                  onAddFutureLetter={openFutureLetter}
+                  onViewFutureLetters={() => navigate('letters')}
                   onTakePhoto={handleCameraCapture}
                   onNavigate={navigate}
                   onEditMemory={item => openEdit('memory', item)}
@@ -1222,92 +1454,35 @@ export default function App({ user, onLogout, onLock }) {
               {/* EXPLORE */}
 
               {page === 'explore' && (
-                <>
-                  {exploreView === 'overview' && !selectedCollection && (
-                    <div className="explore-grid">
-
+                <div className="cherry-explore-page">
+                  <nav className="explore-tabs" aria-label="Explore views">
+                    {[
+                      ['memories', 'Timeline'],
+                      ['maps', 'Map'],
+                      ['collections', 'Collections'],
+                      ['favorites', 'Favourites']
+                    ].map(([view, label]) => (
                       <button
-                        className="explore-card map-explore-card"
-                        onClick={() => setExploreView('maps')}
-                      >
-                        <div className="explore-card-art map-art">
-                          <MapPin size={34} />
-                        </div>
-
-                        <div className="explore-card-copy">
-                          <h2>Map</h2>
-
-                          <span className="explore-link">
-                            Explore places and memories
-                            <ChevronRight size={16} />
-                          </span>
-                        </div>
-                      </button>
-
-                      <button
-                        className="explore-card collections-explore-card"
-                        onClick={() => setExploreView('collections')}
-                      >
-                        <div className="explore-card-art collection-art">
-                          <Layers3 size={34} />
-                        </div>
-
-                        <div className="explore-card-copy">
-                          <h2>Collections</h2>
-
-                          <span className="explore-link">
-                            Your organised memories
-                            <ChevronRight size={16} />
-                          </span>
-                        </div>
-                      </button>
-
-                      <button
-                        className="explore-card favorites-explore-card"
-                        onClick={() => setExploreView('favorites')}
-                      >
-                        <div className="explore-card-art favorites-art">
-                          <Heart size={34} />
-                        </div>
-
-                        <div className="explore-card-copy">
-                          <h2>Favorites</h2>
-
-                          <span className="explore-link">
-                            Browse your photo library
-                            <ChevronRight size={16} />
-                          </span>
-                        </div>
-                      </button>
-
-                      <button
-                        className="explore-card memory-explore-card"
+                        key={view}
+                        type="button"
+                        className={exploreView === view ? 'active' : ''}
+                        aria-current={exploreView === view ? 'page' : undefined}
                         onClick={() => {
-                          setSearch('');
-                          setExploreView('memories');
+                          setExploreView(view);
+                          setSelectedCollection(null);
+                          if (view === 'memories') setSearch('');
+                          setIsExploreSearchOpen(false);
                         }}
                       >
-                        <div className="explore-card-art memory-art">
-                          <ImagePlus size={34} />
-                        </div>
-
-                        <div className="explore-card-copy">
-                          <h2>Memory</h2>
-
-                          <span className="explore-link">
-                            All your saved moments
-                            <ChevronRight size={16} />
-                          </span>
-                        </div>
+                        {label}
                       </button>
-
-                    </div>
-                  )}
+                    ))}
+                  </nav>
 
                   {exploreView === 'maps' && (
                     <div className="feature-panel">
                       <h2 className="map-page-title">
-                        Memories on Map
+                        Memory Map
                       </h2>
 
                       <MemoryMap
@@ -1326,56 +1501,61 @@ export default function App({ user, onLogout, onLock }) {
 
                   {exploreView === 'memories' && (
                     <>
-                      <div className="section-title-row">
-                        <div>
-                          <h2>Your memories</h2>
-
-                          <p>
-                            Every moment you have saved in CHERRY.
-                          </p>
-                        </div>
-
-                        <button
-                          className="primary-button"
-                          onClick={() => openNew('memory')}
-                        >
-                          <Plus size={17} />
-                          Add memory
-                        </button>
-                      </div>
-
-                      <div className="toolbar">
-                        <div className="search-box">
-                          <Search size={18} />
-
-                          <input
-                            value={search}
-                            onChange={event => setSearch(event.target.value)}
-                            placeholder="Search memories..."
-                          />
-
-                          {search && (
-                            <button
-                              onClick={() => setSearch('')}
-                              aria-label="Clear search"
-                            >
-                              <X size={16} />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {filteredMemories.length ? (
-                        <div className="memory-grid">
-                          {filteredMemories.map(item => (
-                            <MemoryCard
-                              key={item.id}
-                              item={item}
-                              onEdit={() => openEdit('memory', item)}
-                              onDelete={() =>
-                                deleteItem('memory', item.id)
-                              }
+                      {isMemoryAssistantOpen && (
+                        <MemoryAssistant
+                          memories={memories}
+                          collections={collections}
+                          onOpenMemory={memory => openEdit('memory', memory)}
+                        />
+                      )}
+                      {isExploreSearchOpen && (
+                        <div className="toolbar explore-search-toolbar">
+                          <div className="search-box">
+                            <Search size={18} />
+                            <input
+                              ref={exploreSearchRef}
+                              value={search}
+                              onChange={event => setSearch(event.target.value)}
+                              placeholder="Search memories..."
                             />
+                            {search && (
+                              <button onClick={() => setSearch('')} aria-label="Clear search">
+                                <X size={16} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {timelineYears.length ? (
+                        <div className="explore-timeline">
+                          {timelineYears.map(([year, yearMemories]) => (
+                            <section className="explore-year-section" key={year}>
+                              <div className="explore-year-heading">
+                                <h2>{year}</h2>
+                                <span>
+                                  {yearMemories.length} {yearMemories.length === 1 ? 'Memory' : 'Memories'}
+                                  <ChevronRight size={14} />
+                                </span>
+                              </div>
+                              <div className="memory-grid">
+                                {yearMemories.map(item => (
+                                  <button
+                                    type="button"
+                                    className="explore-memory-thumb"
+                                    key={item.id}
+                                    onClick={() => openEdit('memory', item)}
+                                    aria-label={`Open ${item.title || 'memory'}`}
+                                  >
+                                    {item.photo ? (
+                                      <img src={item.photo} alt={item.title || 'Memory'} loading="lazy" />
+                                    ) : (
+                                      <span><ImagePlus size={19} /></span>
+                                    )}
+                                  </button>
+                                ))}
+                              </div>
+                            </section>
                           ))}
                         </div>
                       ) : (
@@ -1393,10 +1573,10 @@ export default function App({ user, onLogout, onLock }) {
                       {!selectedCollection && (
                         <div className="section-title-row">
                           <div>
-                            <h2>Memory collections</h2>
+                            <h2>Life Chapters</h2>
 
                             <p>
-                              Gather the moments that belong together.
+                              The people, places and seasons that shaped your story.
                             </p>
                           </div>
 
@@ -1405,7 +1585,7 @@ export default function App({ user, onLogout, onLock }) {
                             onClick={() => openNew('collection')}
                           >
                             <Plus size={17} />
-                            New collection
+                            New chapter
                           </button>
                         </div>
                       )}
@@ -1422,7 +1602,7 @@ export default function App({ user, onLogout, onLock }) {
                             onClick={() => setSelectedCollection(null)}
                           >
                             <ArrowLeft size={15} />
-                            All collections
+                              All chapters
                           </button>
                         </div>
                       )}
@@ -1430,71 +1610,65 @@ export default function App({ user, onLogout, onLock }) {
                       {!selectedCollection ? (
                         filteredCollections.length ? (
                           <div className="collection-grid">
-                            {filteredCollections.map(item => (
-                              <article
-                                className="collection-card"
-                                key={item.id}
-                              >
-                                <div className="collection-art">
-                                  <Heart size={28} />
-                                </div>
+                            {filteredCollections.map(item => {
+                              const summary = getChapterSummary(item, memories);
 
-                                <div className="collection-info">
-                                  <h3>{item.name}</h3>
-
-                                  <p>
-                                    {item.description ||
-                                      'A collection of special moments.'}
-                                  </p>
-
-                                  <span>
-                                    {(item.memoryIds || []).length} memories
-                                  </span>
-                                </div>
-
-                                <button
-                                  className="collection-open"
-                                  onClick={() =>
-                                    setSelectedCollection(item)
-                                  }
-                                >
-                                  Open collection
-                                  <ChevronRight size={16} />
-                                </button>
-
-                                <div className="collection-actions">
-                                  <button
-                                    onClick={() =>
-                                      openEdit('collection', item)
-                                    }
-                                    aria-label="Edit collection"
+                              return (
+                                  <article
+                                    className="collection-card life-chapter-card"
+                                    key={item.id}
                                   >
-                                    <Pencil size={16} />
-                                  </button>
+                                    <div className="collection-art">
+                                      {summary.coverPhoto ? (
+                                        <img src={summary.coverPhoto} alt="" />
+                                      ) : (
+                                        <Heart size={28} />
+                                      )}
+                                    </div>
 
-                                  <button
-                                    onClick={() =>
-                                      deleteItem('collection', item.id)
-                                    }
-                                    aria-label="Delete collection"
-                                  >
-                                    <Trash2 size={16} />
-                                  </button>
-                                </div>
-                              </article>
-                            ))}
+                                    <div className="collection-info">
+                                      <h3>{item.name}</h3>
+                                      <p>{item.description || 'A chapter of your story.'}</p>
+                                      <span>{summary.years} · {summary.count} Memories</span>
+                                    </div>
+
+                                    <button
+                                      className="collection-open"
+                                      onClick={() => setSelectedCollection(item)}
+                                    >
+                                      Open chapter
+                                      <ChevronRight size={16} />
+                                    </button>
+
+                                    <div className="collection-actions">
+                                      <button
+                                        onClick={() => openEdit('collection', item)}
+                                        aria-label="Edit chapter"
+                                      >
+                                        <Pencil size={16} />
+                                      </button>
+                                      <button
+                                        onClick={() => deleteItem('collection', item.id)}
+                                        aria-label="Delete chapter"
+                                      >
+                                        <Trash2 size={16} />
+                                      </button>
+                                    </div>
+                                  </article>
+                              );
+                            })}
                           </div>
                         ) : (
                           <EmptyState
-                            title="Your collections start here"
-                            text="Create a collection for the things you love."
+                            title="Your chapters start here"
+                            text="Create a chapter and gather the memories that belong together."
                             action={() => openNew('collection')}
                           />
                         )
                       ) : (
                         <div className="collection-detail">
                           <h3 className="section-heading">
-                            Memories in this collection
+                            Memories in this chapter
                           </h3>
 
                           <div className="memory-grid">
@@ -1563,7 +1737,7 @@ export default function App({ user, onLogout, onLock }) {
                       )}
                     </>
                   )}
-                </>
+                </div>
               )}
 
               {/* NOTES */}
@@ -1580,15 +1754,27 @@ export default function App({ user, onLogout, onLock }) {
                 />
               )}
 
+              {page === 'letters' && (
+                <FutureLetters
+                  notes={notes}
+                  onAdd={openFutureLetter}
+                  onEdit={item => openEdit('note', item)}
+                />
+              )}
+
+
               {/* FRIENDS */}
 
               {page === 'social' && (
                 <SocialFeed
                   profile={profile}
+                  ownerId={ownerId}
                   addTrigger={socialAddTrigger}
+                  searchTrigger={socialSearchTrigger}
                   initialPhoto={socialPhotoToShare}
                 />
               )}
+
 
               {/* PROFILE */}
 
@@ -1598,21 +1784,7 @@ export default function App({ user, onLogout, onLock }) {
                     <ProfileEdit
                       profile={profile}
                       onCancel={() => setIsEditingProfile(false)}
-                      onSave={updatedProfile => {
-                        try {
-                          localStorage.setItem(
-                            profileStorageKey,
-                            JSON.stringify(updatedProfile)
-                          );
-
-                          setProfile(updatedProfile);
-                          setIsEditingProfile(false);
-                        } catch {
-                          alert(
-                            'Could not save your profile. Try using a smaller photo.'
-                          );
-                        }
-                      }}
+                      onSave={handleProfileSave}
                     />
                   ) : (
                     <>
@@ -1630,41 +1802,44 @@ export default function App({ user, onLogout, onLock }) {
                           )}
                         </div>
 
-                        <h2>{profile.displayName || 'Your name'}</h2>
-
-                        <p>
-                          {profile.username
-                            ? `@${profile.username.replace(/^@/, '')}`
-                            : '@yourusername'}
-                        </p>
-
-                        {profile.bio && (
-                          <p className="profile-bio-preview">
-                            {profile.bio}
+                        <div className="cherry-profile-identity-copy">
+                          <h2>{profile.displayName || 'Your name'}</h2>
+                          <p>
+                            {profile.username
+                              ? `@${profile.username.replace(/^@/, '')}`
+                              : '@yourusername'}
                           </p>
-                        )}
+                        </div>
 
                         <button
-                          className="primary-button"
-                          onClick={() => setIsEditingProfile(true)}
+                          type="button"
+                          className="cherry-profile-settings-button"
+                          onClick={() => navigate('settings')}
+                          aria-label="Open settings"
                         >
-                          <Pencil size={16} />
-                          Edit Profile
+                          <SettingsIcon size={19} />
                         </button>
                       </section>
 
-                      <input
-                        ref={profilePhotoInputRef}
-                        type="file"
-                        accept="image/*"
-                        hidden
-                        onChange={handleProfilePhotoSelection}
-                      />
+                      <section className="cherry-profile-summary" aria-label="Profile activity">
+                        <div><strong>{memories.length}</strong><span>Memories</span></div>
+                        <div><strong>{notes.length}</strong><span>Notes</span></div>
+                        <div><strong>{collections.length}</strong><span>Collections</span></div>
+                        <div><strong>{profilePostCount}</strong><span>Posts</span></div>
+                      </section>
+
+                      <button
+                        className="primary-button cherry-profile-edit-button"
+                        onClick={() => setIsEditingProfile(true)}
+                      >
+                        <Pencil size={15} />
+                        Edit Profile
+                      </button>
 
                       <ProfilePosts
                         ownerId={ownerId}
                         refreshTrigger={profilePostsRefreshTrigger}
-                        onAddPost={() => profilePhotoInputRef.current?.click()}
+                        onCountChange={setProfilePostCount}
                       />
                     </>
                   )}
@@ -1675,8 +1850,9 @@ export default function App({ user, onLogout, onLock }) {
 
               {page === 'settings' && (
                 <Settings
+                  ownerId={ownerId}
                   profile={profile}
-                  setProfile={setProfile}
+                  onProfileChange={handleProfileSave}
                   onEditProfile={() => {
                     setPage('profile');
                     setIsEditingProfile(true);
@@ -1696,6 +1872,26 @@ export default function App({ user, onLogout, onLock }) {
       )}
 
       {/* CAMERA PHOTO WORKFLOW */}
+
+      {isPostComposerOpen && (
+        <div className="cherry-post-composer-backdrop" onMouseDown={event => {
+          if (event.target === event.currentTarget && !profilePostSaving) setIsPostComposerOpen(false);
+        }}>
+          <section className="cherry-post-composer" role="dialog" aria-modal="true" aria-labelledby="profile-post-title">
+            <button type="button" className="cherry-post-composer-close" onClick={() => setIsPostComposerOpen(false)} aria-label="Close post composer"><X size={20} /></button>
+            <span className="cherry-post-composer-eyebrow">YOUR PERSONAL SPACE</span>
+            <h2 id="profile-post-title">Create a post</h2>
+            <p>Share one moment on your profile and in Friends.</p>
+            <label className="cherry-post-photo-picker">
+              {profilePostFile ? <img src={profilePostPreview} alt="Selected post" /> : <><ImagePlus size={25} /><span>Add a photo</span></>}
+              <input type="file" accept="image/*" onChange={event => setProfilePostFile(event.target.files?.[0] || null)} />
+            </label>
+            <label className="cherry-post-caption-label" htmlFor="profile-post-caption">Caption</label>
+            <textarea id="profile-post-caption" value={profilePostCaption} onChange={event => setProfilePostCaption(event.target.value)} placeholder="Write a little about this moment…" rows={3} />
+            <button type="button" className="primary-button cherry-post-publish" disabled={!profilePostFile || profilePostSaving} onClick={saveProfilePost}>{profilePostSaving ? 'Saving…' : 'Create post'}</button>
+          </section>
+        </div>
+      )}
 
       {capturedPhoto && (
         <PhotoActionScreen

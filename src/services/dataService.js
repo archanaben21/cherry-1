@@ -1,7 +1,12 @@
 
 import { db } from '../database/db';
+import {
+  encryptRecord,
+  decryptRecord
+} from './encryptionService';
 
 const timestamp = () => new Date().toISOString();
+const migrationPromises = new Map();
 
 function requireOwner(ownerId) {
   if (!ownerId) {
@@ -11,8 +16,245 @@ function requireOwner(ownerId) {
   return ownerId;
 }
 
+function isEncryptedRecord(record) {
+  return (
+    record?.encryptionVersion === 1 &&
+    record?.encryptedData
+  );
+}
+
+// Remove database metadata before encrypting the actual record.
+function getRecordContent(record) {
+  const {
+    id,
+    ownerId,
+    encryptedData,
+    encryptionVersion,
+    ...content
+  } = record;
+
+  return content;
+}
+
+async function createEncryptedRecord(content, ownerId, id) {
+  const encryptedData = await encryptRecord(content);
+
+  const result = {
+    ownerId,
+    encryptionVersion: 1,
+    encryptedData
+  };
+
+  if (id !== undefined) {
+    result.id = id;
+  }
+
+  return result;
+}
+
+async function decryptStoredRecord(record) {
+  if (!record) {
+    throw new Error('Record not found.');
+  }
+
+  const content = isEncryptedRecord(record)
+    ? await decryptRecord(record.encryptedData)
+    : getRecordContent(record);
+
+  return {
+    ...content,
+    id: record.id,
+    ownerId: record.ownerId
+  };
+}
+
+// Migrate existing plaintext records safely.
+// Encryption happens before the database transaction.
+// The transaction replaces all records together or none of them.
+async function migrateOwnerData(ownerId) {
+  const owner = requireOwner(ownerId);
+  const markerKey = `cherry-data-encryption-v1:${owner}`;
+
+  const existingMarker = await db.appMeta.get(markerKey);
+
+  if (existingMarker) {
+    return;
+  }
+
+  const tables = [
+    db.memories,
+    db.notes,
+    db.collections
+  ];
+
+  const snapshots = [];
+
+  for (const table of tables) {
+    const records = await table
+      .where('ownerId')
+      .equals(owner)
+      .toArray();
+
+    for (const record of records) {
+      if (!isEncryptedRecord(record)) {
+        snapshots.push({
+          table,
+          original: record
+        });
+      }
+    }
+  }
+
+  // Prepare encrypted copies outside the transaction.
+  const replacements = await Promise.all(
+    snapshots.map(async ({ table, original }) => ({
+      table,
+      original,
+      replacement: await createEncryptedRecord(
+        getRecordContent(original),
+        owner,
+        original.id
+      )
+    }))
+  );
+
+  // Replace records atomically.
+  await db.transaction(
+    'rw',
+    db.appMeta,
+    ...tables,
+    async () => {
+      const marker = await db.appMeta.get(markerKey);
+
+      if (marker) {
+        return;
+      }
+
+      for (const item of replacements) {
+        const current = await item.table.get(item.original.id);
+
+        if (
+          !current ||
+          JSON.stringify(current) !==
+            JSON.stringify(item.original)
+        ) {
+          throw new Error(
+            'Your CHERRY data changed during encryption. Please try again.'
+          );
+        }
+
+        // put() replaces the old record completely.
+        // This prevents old plaintext fields remaining in IndexedDB.
+        await item.table.put(item.replacement);
+      }
+
+      await db.appMeta.put({
+        key: markerKey,
+        ownerId: owner,
+        completedAt: timestamp(),
+        encryptedRecords: replacements.length,
+        version: 1
+      });
+    }
+  );
+}
+
+async function ensureEncryptedData(ownerId) {
+  const owner = requireOwner(ownerId);
+
+  if (!migrationPromises.has(owner)) {
+    const migration = migrateOwnerData(owner)
+      .catch(error => {
+        migrationPromises.delete(owner);
+        throw error;
+      });
+
+    migrationPromises.set(owner, migration);
+  }
+
+  return migrationPromises.get(owner);
+}
+
+async function getAllRecords(table, ownerId) {
+  const owner = requireOwner(ownerId);
+
+  await ensureEncryptedData(owner);
+
+  const storedRecords = await table
+    .where('ownerId')
+    .equals(owner)
+    .toArray();
+
+  const records = await Promise.all(
+    storedRecords.map(decryptStoredRecord)
+  );
+
+  return records.sort((a, b) =>
+    String(b.createdAt || '').localeCompare(
+      String(a.createdAt || '')
+    )
+  );
+}
+
+async function addRecord(table, ownerId, data) {
+  const owner = requireOwner(ownerId);
+
+  await ensureEncryptedData(owner);
+
+  const content = {
+    ...data,
+    createdAt: timestamp()
+  };
+
+  const encryptedRecord = await createEncryptedRecord(
+    content,
+    owner
+  );
+
+  return table.add(encryptedRecord);
+}
+
+async function updateRecord(table, ownerId, id, data, label) {
+  const owner = requireOwner(ownerId);
+
+  await ensureEncryptedData(owner);
+
+  const storedRecord = await table.get(id);
+
+  if (!storedRecord || storedRecord.ownerId !== owner) {
+    throw new Error(`${label} not found in this account.`);
+  }
+
+  const existingContent = await decryptStoredRecord(storedRecord);
+
+  const updatedContent = {
+    ...existingContent,
+    ...data
+  };
+
+  const encryptedRecord = await createEncryptedRecord(
+    getRecordContent(updatedContent),
+    owner,
+    id
+  );
+
+  // Replace the entire record so plaintext fields are not retained.
+  return table.put(encryptedRecord);
+}
+
+async function deleteRecord(table, ownerId, id, label) {
+  const owner = requireOwner(ownerId);
+
+  const record = await table.get(id);
+
+  if (!record || record.ownerId !== owner) {
+    throw new Error(`${label} not found in this account.`);
+  }
+
+  return table.delete(id);
+}
+
 // Claim existing unassigned records for the first verified account.
-// This operation is atomic across all three data tables.
 export async function claimLegacyData(ownerId) {
   const owner = requireOwner(ownerId);
 
@@ -50,7 +292,6 @@ export async function claimLegacyData(ownerId) {
         const records = await table.toArray();
 
         for (const record of records) {
-          // Never overwrite ownership already assigned to a record.
           if (!record.ownerId) {
             await table.update(record.id, {
               ownerId: owner
@@ -79,150 +320,60 @@ export async function claimLegacyData(ownerId) {
 
 export const dataService = {
   memories: {
-    getAll: async ownerId => {
-      const owner = requireOwner(ownerId);
-
-      const records = await db.memories
-        .where('ownerId')
-        .equals(owner)
-        .toArray();
-
-      return records.sort((a, b) =>
-        String(b.createdAt || '').localeCompare(
-          String(a.createdAt || '')
-        )
-      );
-    },
+    getAll: ownerId =>
+      getAllRecords(db.memories, ownerId),
 
     add: (ownerId, data) =>
-      db.memories.add({
-        ...data,
-        ownerId: requireOwner(ownerId),
-        createdAt: timestamp()
-      }),
+      addRecord(db.memories, ownerId, data),
 
-    update: async (ownerId, id, data) => {
-      const owner = requireOwner(ownerId);
-      const record = await db.memories.get(id);
+    update: (ownerId, id, data) =>
+      updateRecord(db.memories, ownerId, id, data, 'Memory'),
 
-      if (!record || record.ownerId !== owner) {
-        throw new Error('Memory not found in this account.');
-      }
-
-      return db.memories.update(id, {
-        ...data,
-        ownerId: owner
-      });
-    },
-
-    delete: async (ownerId, id) => {
-      const owner = requireOwner(ownerId);
-      const record = await db.memories.get(id);
-
-      if (!record || record.ownerId !== owner) {
-        throw new Error('Memory not found in this account.');
-      }
-
-      return db.memories.delete(id);
-    }
+    delete: (ownerId, id) =>
+      deleteRecord(db.memories, ownerId, id, 'Memory')
   },
 
   notes: {
-    getAll: async ownerId => {
-      const owner = requireOwner(ownerId);
-
-      const records = await db.notes
-        .where('ownerId')
-        .equals(owner)
-        .toArray();
-
-      return records.sort((a, b) =>
-        String(b.createdAt || '').localeCompare(
-          String(a.createdAt || '')
-        )
-      );
-    },
+    getAll: ownerId =>
+      getAllRecords(db.notes, ownerId),
 
     add: (ownerId, data) =>
-      db.notes.add({
-        ...data,
-        ownerId: requireOwner(ownerId),
-        createdAt: timestamp()
-      }),
+      addRecord(db.notes, ownerId, data),
 
-    update: async (ownerId, id, data) => {
-      const owner = requireOwner(ownerId);
-      const record = await db.notes.get(id);
+    update: (ownerId, id, data) =>
+      updateRecord(db.notes, ownerId, id, data, 'Note'),
 
-      if (!record || record.ownerId !== owner) {
-        throw new Error('Note not found in this account.');
-      }
-
-      return db.notes.update(id, {
-        ...data,
-        ownerId: owner
-      });
-    },
-
-    delete: async (ownerId, id) => {
-      const owner = requireOwner(ownerId);
-      const record = await db.notes.get(id);
-
-      if (!record || record.ownerId !== owner) {
-        throw new Error('Note not found in this account.');
-      }
-
-      return db.notes.delete(id);
-    }
+    delete: (ownerId, id) =>
+      deleteRecord(db.notes, ownerId, id, 'Note')
   },
 
   collections: {
-    getAll: async ownerId => {
+    getAll: ownerId =>
+      getAllRecords(db.collections, ownerId),
+
+    add: async (ownerId, data) => {
       const owner = requireOwner(ownerId);
 
-      const records = await db.collections
-        .where('ownerId')
-        .equals(owner)
-        .toArray();
-
-      return records.sort((a, b) =>
-        String(b.createdAt || '').localeCompare(
-          String(a.createdAt || '')
-        )
+      return addRecord(
+        db.collections,
+        owner,
+        {
+          ...data,
+          memoryIds: []
+        }
       );
     },
 
-    add: (ownerId, data) =>
-      db.collections.add({
-        ...data,
-        ownerId: requireOwner(ownerId),
-        memoryIds: [],
-        createdAt: timestamp()
-      }),
+    update: (ownerId, id, data) =>
+      updateRecord(
+        db.collections,
+        ownerId,
+        id,
+        data,
+        'Collection'
+      ),
 
-    update: async (ownerId, id, data) => {
-      const owner = requireOwner(ownerId);
-      const record = await db.collections.get(id);
-
-      if (!record || record.ownerId !== owner) {
-        throw new Error('Collection not found in this account.');
-      }
-
-      return db.collections.update(id, {
-        ...data,
-        ownerId: owner
-      });
-    },
-
-    delete: async (ownerId, id) => {
-      const owner = requireOwner(ownerId);
-      const record = await db.collections.get(id);
-
-      if (!record || record.ownerId !== owner) {
-        throw new Error('Collection not found in this account.');
-      }
-
-      return db.collections.delete(id);
-    }
+    delete: (ownerId, id) =>
+      deleteRecord(db.collections, ownerId, id, 'Collection')
   }
 };
