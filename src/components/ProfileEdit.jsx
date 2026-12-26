@@ -5,11 +5,14 @@ import {
   Upload,
   Save,
   X,
-  ArrowLeft
+  ArrowLeft,
+  LoaderCircle
 } from 'lucide-react';
+import { prepareSocialPhoto } from '../services/socialPhotoService';
 
 export default function ProfileEdit({ profile, onSave, onCancel }) {
   const [draft, setDraft] = useState({ ...profile });
+  const [photoPreparing, setPhotoPreparing] = useState(false);
 
   function updateField(field, value) {
     setDraft(previous => ({
@@ -18,27 +21,27 @@ export default function ProfileEdit({ profile, onSave, onCancel }) {
     }));
   }
 
-  function handlePhoto(event) {
-    const file = event.target.files?.[0];
+  async function handlePhoto(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
 
     if (!file) return;
 
-    if (!file.type.startsWith('image/') || file.size > 2 * 1024 * 1024) {
-      alert('Choose an image smaller than 2 MB.');
-      event.target.value = '';
-      return;
+    setPhotoPreparing(true);
+    try {
+      const photo = await prepareSocialPhoto(file);
+      updateField('photo', photo);
+    } catch (error) {
+      alert(error.message || 'Could not prepare that photo. Please try another image.');
+    } finally {
+      setPhotoPreparing(false);
+      input.value = '';
     }
-
-    const reader = new FileReader();
-
-    reader.onload = () => {
-      updateField('photo', reader.result);
-    };
-
-    reader.readAsDataURL(file);
   }
 
   function save() {
+    if (photoPreparing) return;
+
     if (!draft.displayName.trim()) {
       alert('Please enter your display name.');
       return;
@@ -79,8 +82,10 @@ export default function ProfileEdit({ profile, onSave, onCancel }) {
           </div>
 
           <label className="cherry-edit-upload">
-            <Upload size={16} />
-            Change profile picture
+            {photoPreparing
+              ? <LoaderCircle size={16} className="editor-spinner" />
+              : <Upload size={16} />}
+            {photoPreparing ? 'Preparing photo...' : 'Change profile picture'}
 
             <input
               type="file"
@@ -89,7 +94,7 @@ export default function ProfileEdit({ profile, onSave, onCancel }) {
             />
           </label>
 
-          <small>JPG or PNG · Maximum 2 MB</small>
+          <small>Photos are optimized automatically, including large iPhone photos.</small>
         </div>
 
         <div className="cherry-edit-divider" />
@@ -148,9 +153,12 @@ export default function ProfileEdit({ profile, onSave, onCancel }) {
             type="button"
             className="cherry-edit-save"
             onClick={save}
+            disabled={photoPreparing}
           >
-            <Save size={17} />
-            Save Changes
+            {photoPreparing
+              ? <LoaderCircle size={17} className="editor-spinner" />
+              : <Save size={17} />}
+            {photoPreparing ? 'Preparing photo...' : 'Save Changes'}
           </button>
         </div>
       </div>

@@ -342,7 +342,7 @@ export default function App({ user, onLogout, onLock }) {
 
       alert(
         error.message ||
-        'Could not save your profile. Try using a smaller photo.'
+        'Could not save your profile. Please try again with another photo.'
       );
 
       return false;
