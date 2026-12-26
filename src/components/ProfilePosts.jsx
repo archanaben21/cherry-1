@@ -10,6 +10,7 @@ import { profilePostsService } from '../services/profilePosts';
 
 export default function ProfilePosts({
   ownerId,
+  profile = {},
   onCountChange = () => {},
   refreshTrigger = 0,
 }) {
@@ -195,7 +196,7 @@ export default function ProfilePosts({
                 post.photo ? 'has-photo' : 'text-post'
               }`}
               onClick={() => setSelectedPost(post)}
-              aria-label="Open your private post"
+              aria-label={`Open ${post.caption || 'private photo'}`}
             >
               {post.photoUrl ? (
                 <img
@@ -244,11 +245,16 @@ export default function ProfilePosts({
 
             <div className="cherry-post-modal-header">
               <div className="cherry-post-modal-avatar">
-                You
+                {profile.photo ? (
+                  <img src={profile.photo} alt="" />
+                ) : (
+                  (profile.displayName || 'Y').trim().charAt(0).toUpperCase()
+                )}
               </div>
 
-              <div>
-                <strong>Your private post</strong>
+              <div className="cherry-post-modal-author-copy">
+                <span>PRIVATE PHOTO</span>
+                <strong>{profile.displayName || 'Your collection'}</strong>
                 <span>{formatDate(selectedPost.createdAt)}</span>
               </div>
             </div>
@@ -544,6 +550,195 @@ export default function ProfilePosts({
             margin-top: 27px;
           }
 
+        }
+
+        .cherry-post-modal-backdrop {
+          padding: 28px;
+          background: rgba(28, 33, 27, .78);
+          backdrop-filter: blur(12px);
+        }
+
+        .cherry-post-modal {
+          display: grid;
+          grid-template-columns: minmax(0, 1.25fr) minmax(230px, .75fr);
+          grid-template-rows: auto auto 1fr auto;
+          gap: 12px 20px;
+          width: min(100%, 940px);
+          max-width: 940px;
+          max-height: 90vh;
+          padding: 15px;
+          border-color: #e6e2d7;
+          border-radius: 22px;
+          background: #fffdf8;
+          box-shadow: 0 24px 80px rgba(0, 0, 0, .24);
+        }
+
+        .cherry-post-modal-close {
+          top: 10px;
+          right: 10px;
+          width: 38px;
+          height: 38px;
+          color: #536b50;
+          border: 1px solid #e3e5da;
+          background: #fffdf8;
+        }
+
+        .cherry-post-modal-header {
+          grid-column: 2;
+          grid-row: 1;
+          align-self: center;
+          margin: 0;
+          padding: 4px 42px 10px 0;
+          border-bottom: 1px solid #ecebe3;
+        }
+
+        .cherry-post-modal-avatar {
+          overflow: hidden;
+          color: #526b50;
+          background: #e8eadf;
+        }
+
+        .cherry-post-modal-avatar img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+
+        .cherry-post-modal-author-copy {
+          display: grid;
+          gap: 3px;
+        }
+
+        .cherry-post-modal-author-copy span:first-child {
+          color: #78866e;
+          font-size: 8px;
+          font-weight: 700;
+          letter-spacing: 1.1px;
+        }
+
+        .cherry-post-modal-header strong { color: #30362e; font-size: 13px; }
+        .cherry-post-modal-header span:last-child { color: #77776d; font-size: 10px; }
+
+        .cherry-post-modal-image {
+          display: grid;
+          grid-column: 1;
+          grid-row: 1 / 5;
+          min-height: 420px;
+          place-items: center;
+          border: 1px solid #e6e7dc;
+          border-radius: 16px;
+          background: linear-gradient(145deg, #f1f1e7, #f8f6ef);
+        }
+
+        .cherry-post-modal-image img {
+          width: 100%;
+          height: 100%;
+          max-height: calc(90vh - 32px);
+          object-fit: contain;
+        }
+
+        .cherry-post-modal-caption {
+          grid-column: 2;
+          grid-row: 2;
+          align-self: start;
+          margin: 5px 0;
+          color: #596052;
+          font-size: 13px;
+          line-height: 1.7;
+        }
+
+        .cherry-post-modal-stats {
+          grid-column: 2;
+          grid-row: 3;
+          align-self: end;
+          gap: 8px;
+          padding-top: 12px;
+          border-color: #ecebe3;
+          color: #6e7869;
+          font-size: 10px;
+        }
+
+        .cherry-post-modal-stats span {
+          min-height: 31px;
+          align-items: center;
+          padding: 0 10px;
+          border: 1px solid #e2e4d9;
+          border-radius: 999px;
+          background: #f5f5ee;
+        }
+
+        .cherry-post-modal .social-delete-button {
+          grid-column: 2;
+          grid-row: 4;
+          display: inline-flex;
+          width: 100%;
+          min-height: 40px;
+          align-items: center;
+          justify-content: center;
+          gap: 7px;
+          margin: 0;
+          color: #9c5260;
+          border: 1px solid #eedcde;
+          border-radius: 11px;
+          background: #fbf1f1;
+          font-size: 11px;
+          font-weight: 600;
+        }
+
+        .cherry-post-modal .social-delete-button:hover { background: #f5e5e6; }
+
+        @media (hover: none) and (pointer: coarse) {
+          .cherry-profile-grid-item .cherry-grid-overlay {
+            align-items: flex-end;
+            padding-bottom: 7px;
+            box-sizing: border-box;
+            background: linear-gradient(transparent 45%, rgba(35, 40, 33, .38));
+            opacity: 1;
+          }
+
+          .cherry-profile-grid-item .cherry-grid-overlay > span {
+            padding: 4px 8px;
+            border: 1px solid rgba(255, 253, 248, .45);
+            border-radius: 999px;
+            background: rgba(36, 43, 35, .55);
+            font-size: 9px;
+          }
+        }
+
+        @media (max-width: 700px) {
+          .cherry-post-modal-backdrop {
+            align-items: center;
+            padding: 12px;
+          }
+
+          .cherry-post-modal {
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-rows: auto auto auto auto auto;
+            gap: 10px;
+            max-height: 92vh;
+            padding: 11px;
+            border-radius: 17px;
+          }
+
+          .cherry-post-modal-image {
+            grid-column: 1;
+            grid-row: 1;
+            min-height: 0;
+            height: min(43vh, 360px);
+            border-radius: 12px;
+          }
+
+          .cherry-post-modal-image img { max-height: 43vh; }
+
+          .cherry-post-modal-header {
+            grid-column: 1;
+            grid-row: 2;
+            padding: 5px 42px 8px 0;
+          }
+
+          .cherry-post-modal-caption { grid-column: 1; grid-row: 3; margin: 2px 0; }
+          .cherry-post-modal-stats { grid-column: 1; grid-row: 4; }
+          .cherry-post-modal .social-delete-button { grid-column: 1; grid-row: 5; }
         }
       `}</style>
     </section>

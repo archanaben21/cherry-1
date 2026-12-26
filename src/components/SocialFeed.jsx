@@ -14,6 +14,7 @@ import {
   Clock,
   Heart,
   EllipsisVertical,
+  LoaderCircle,
 } from 'lucide-react';
 import heroImage from '../assets/hero.png';
 
@@ -22,20 +23,10 @@ import {
   saveSocialData,
   subscribeToSocialData,
 } from '../services/socialPosts';
-
-const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
+import { prepareSocialPhoto } from '../services/socialPhotoService';
 
 function makeId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-}
-
-function fileToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error('Could not read this photo.'));
-    reader.readAsDataURL(file);
-  });
 }
 
 export default function SocialFeed({
@@ -60,6 +51,7 @@ export default function SocialFeed({
   const [photo, setPhoto] = useState('');
   const [commentDrafts, setCommentDrafts] = useState({});
   const [notice, setNotice] = useState('');
+  const [photoPreparing, setPhotoPreparing] = useState(false);
   const [activeTab, setActiveTab] = useState('feed');
   const [composerOpen, setComposerOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -147,11 +139,8 @@ export default function SocialFeed({
           throw new Error('Please select a valid image.');
         }
 
-        if (initialPhoto.size > MAX_PHOTO_BYTES) {
-          throw new Error('Please choose a photo smaller than 3 MB.');
-        }
-
-        const dataUrl = await fileToDataUrl(initialPhoto);
+        setPhotoPreparing(true);
+        const dataUrl = await prepareSocialPhoto(initialPhoto);
 
         if (!active) return;
 
@@ -163,6 +152,8 @@ export default function SocialFeed({
         if (active) {
           setNotice(error.message || 'Could not load your photo.');
         }
+      } finally {
+        if (active) setPhotoPreparing(false);
       }
     }
 
@@ -246,17 +237,15 @@ export default function SocialFeed({
       return;
     }
 
-    if (file.size > MAX_PHOTO_BYTES) {
-      setNotice('Please choose an image smaller than 3 MB.');
-      event.target.value = '';
-      return;
-    }
-
     try {
-      setPhoto(await fileToDataUrl(file));
+      setPhotoPreparing(true);
+      setNotice('Preparing your photo…');
+      setPhoto(await prepareSocialPhoto(file));
       setNotice('');
-    } catch {
-      setNotice('Could not read this image. Please try another photo.');
+    } catch (error) {
+      setNotice(error.message || 'Could not prepare this image. Please try another photo.');
+    } finally {
+      setPhotoPreparing(false);
     }
 
     event.target.value = '';
@@ -264,6 +253,8 @@ export default function SocialFeed({
 
   // Every new post requires a photo and a title.
   async function createPost() {
+    if (photoPreparing) return;
+
     if (!photo) {
       setNotice('Please add a photo first.');
       return;
@@ -632,19 +623,28 @@ export default function SocialFeed({
                     <button
                       className="social-photo-button"
                       onClick={() => fileRef.current?.click()}
+                      disabled={photoPreparing}
                     >
-                      <ImagePlus size={18} />
-                      Add a photo
+                      {photoPreparing
+                        ? <LoaderCircle size={18} className="photo-spinner" />
+                        : <ImagePlus size={18} />}
+                      {photoPreparing ? 'Preparing photo...' : 'Add a photo'}
                     </button>
 
                     <button
                       className="social-post-button"
                       onClick={createPost}
+                      disabled={photoPreparing}
                     >
-                      Share moment
-                      <Send size={16} />
+                      {photoPreparing ? 'Preparing photo...' : 'Share moment'}
+                      {photoPreparing
+                        ? <LoaderCircle size={16} className="photo-spinner" />
+                        : <Send size={16} />}
                     </button>
                   </div>
+                  <p className="social-photo-helper">
+                    Large photos are automatically optimized for sharing.
+                  </p>
                 </section>
               )}
 

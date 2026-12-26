@@ -42,7 +42,7 @@ export default function ItemEditor({
         : null;
 
   return (
-    <main className="item-editor-page">
+    <main className={`item-editor-page item-editor-${type}-page`}>
       <header className="item-editor-header">
         <button
           type="button"
@@ -74,7 +74,13 @@ export default function ItemEditor({
 
       <section className="item-editor-content">
         {type === 'memory' && (
-          <>
+          <div className="memory-editor-layout">
+            <div className="memory-editor-intro">
+              <span>{editing ? 'A MOMENT TO KEEP' : 'A NEW MEMORY'}</span>
+              <h3>{editing ? 'Edit the details' : 'Give this memory a home'}</h3>
+              <p>Keep the photo, story, and place together in your timeline.</p>
+            </div>
+            <div className="memory-editor-panel">
             <div className="item-editor-photo">
               {form.photo ? (
                 <img
@@ -223,7 +229,8 @@ export default function ItemEditor({
                 }
               />
             </div>
-          </>
+            </div>
+          </div>
         )}
 
         {type === 'note' && (

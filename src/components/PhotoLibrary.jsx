@@ -622,22 +622,6 @@ export default function PhotoLibrary({ ownerId, onRegisterAddHandler }) {
           disabled={isImporting}
           aria-label="Import photos"
           title="Import photos"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px',
-            width: '44px',
-            height: '44px',
-            minWidth: '44px',
-            borderRadius: '50%',
-            border: 'none',
-            background: 'var(--burgundy, #7D3548)',
-            color: '#ffffff',
-            cursor: isImporting ? 'wait' : 'pointer',
-            opacity: isImporting ? 0.6 : 1,
-            boxShadow: '0 3px 10px rgba(0,0,0,0.12)'
-          }}
         >
           {isImporting ? (
             <LoaderCircle size={20} className="photo-spinner" />
@@ -694,8 +678,16 @@ export default function PhotoLibrary({ ownerId, onRegisterAddHandler }) {
         <div className="photo-album-navigation">
           {!selectedYear && (
             <div className="photo-years-page">
-              <div className="photo-navigation-intro">
-                <h2>My journey</h2>
+              <div className="photo-library-hero">
+                <div>
+                  <span className="photo-library-hero-eyebrow">YOUR PHOTO ARCHIVE</span>
+                  <h2>Your favorite moments</h2>
+                  <p>Browse the places and seasons you have captured.</p>
+                </div>
+                <div className="photo-library-hero-count">
+                  <strong>{photos.length}</strong>
+                  <span>{photos.length === 1 ? 'photograph' : 'photographs'}</span>
+                </div>
               </div>
 
               <div className="photo-year-card-grid">
@@ -1016,6 +1008,11 @@ export default function PhotoLibrary({ ownerId, onRegisterAddHandler }) {
                   className="photo-edit-details-form"
                   onSubmit={handleSaveDetails}
                 >
+                  <div className="photo-edit-form-intro">
+                    <span>EDIT PHOTO DETAILS</span>
+                    <h4>Keep the story with this image</h4>
+                    <p>Update the caption, place, or date for this memory.</p>
+                  </div>
                   <label>
                     Caption
                     <textarea

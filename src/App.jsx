@@ -30,6 +30,7 @@ import { photoService } from './services/photoService';
 import { photoLibraryService } from './services/photoLibraryService';
 import { profilePostsService } from './services/profilePosts';
 import { loadSocialData, saveSocialData } from './services/socialPosts';
+import { prepareSocialPhoto } from './services/socialPhotoService';
 import { loadProfile, saveProfile } from './services/profileService';
 
 import MemoryMap from './components/MemoryMap';
@@ -66,6 +67,14 @@ const emptyMemory = {
   latitude: '',
   longitude: ''
 };
+
+function getLocalDateInputValue(date = new Date()) {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0')
+  ].join('-');
+}
 
 const emptyNote = {
   title: '',
@@ -579,7 +588,7 @@ export default function App({ user, onLogout, onLock }) {
 
     setForm(
       type === 'memory'
-        ? { ...emptyMemory }
+        ? { ...emptyMemory, date: getLocalDateInputValue() }
         : type === 'note'
           ? { ...emptyNote }
           : { ...emptyCollection }
@@ -700,13 +709,6 @@ export default function App({ user, onLogout, onLock }) {
   function createSocialPostFromCapture() {
     if (!capturedPhoto || photoActionBusy) return;
 
-    if (capturedPhoto.size > 3 * 1024 * 1024) {
-      alert(
-        'This photo is larger than 3 MB. Please choose a smaller photo for Social.'
-      );
-      return;
-    }
-
     setSocialPhotoToShare(capturedPhoto);
     setSocialAddTrigger(value => value + 1);
 
@@ -748,10 +750,6 @@ export default function App({ user, onLogout, onLock }) {
 
   async function saveProfilePost() {
     if (!profilePostFile || profilePostSaving) return;
-    if (profilePostFile.size > 3 * 1024 * 1024) {
-      alert('Choose a photo smaller than 3 MB so it can also appear in Friends.');
-      return;
-    }
 
     let profilePostId = null;
     try {
@@ -762,7 +760,7 @@ export default function App({ user, onLogout, onLock }) {
         profilePostCaption
       );
 
-      const photo = await fileToDataUrl(profilePostFile);
+      const photo = await prepareSocialPhoto(profilePostFile);
       const socialData = await loadSocialData(ownerId);
       const socialPost = {
         id: `profile-${profilePostId}`,
@@ -1136,6 +1134,9 @@ export default function App({ user, onLogout, onLock }) {
       .toLowerCase()
       .includes(search.toLowerCase())
   );
+  const selectedCollectionSummary = selectedCollection
+    ? getChapterSummary(selectedCollection, memories)
+    : null;
 
   // =========================================
   // PAGE TITLE
@@ -1367,14 +1368,24 @@ export default function App({ user, onLogout, onLock }) {
 
                 <div className="page-header-right">
                   {page === 'home' ? (
-                    <button
-                      className="page-header-button"
-                      onClick={() => navigate('profile')}
-                      aria-label="Open Profile"
-                      title="Profile"
-                    >
-                      <UserRound size={20} />
-                    </button>
+                    <>
+                      <button
+                        className="page-header-button primary"
+                        onClick={() => openNew('memory')}
+                        aria-label="Add a memory"
+                        title="Add a memory"
+                      >
+                        <Plus size={20} />
+                      </button>
+                      <button
+                        className="page-header-button"
+                        onClick={() => navigate('profile')}
+                        aria-label="Open Profile"
+                        title="Profile"
+                      >
+                        <UserRound size={20} />
+                      </button>
+                    </>
                   ) : page === 'social' ? (
                     <button
                       className="page-header-button"
@@ -1386,6 +1397,14 @@ export default function App({ user, onLogout, onLock }) {
                     </button>
                   ) : page === 'explore' && exploreView === 'memories' ? (
                     <div className="explore-header-actions">
+                      <button
+                        className="page-header-button primary"
+                        onClick={() => openNew('memory')}
+                        aria-label="Add a memory"
+                        title="Add a memory"
+                      >
+                        <Plus size={20} />
+                      </button>
                       <button
                         className={`page-header-button explore-assistant-toggle ${isMemoryAssistantOpen ? 'active' : ''}`}
                         onClick={() => setIsMemoryAssistantOpen(open => !open)}
@@ -1445,6 +1464,7 @@ export default function App({ user, onLogout, onLock }) {
                   onViewFutureLetters={() => navigate('letters')}
                   onTakePhoto={handleCameraCapture}
                   onNavigate={navigate}
+                  onOpenMemory={item => openEdit('memory', item)}
                   onEditMemory={item => openEdit('memory', item)}
                   onDeleteMemory={id => deleteItem('memory', id)}
                   cameraTrigger={cameraTrigger}
@@ -1591,20 +1611,29 @@ export default function App({ user, onLogout, onLock }) {
                       )}
 
                       {selectedCollection && (
-                        <div className="section-title-row">
-                          <div>
-                            <h2>{selectedCollection.name}</h2>
-                            <p>{selectedCollection.description}</p>
+                        <section className="collection-detail-hero">
+                          <div className="collection-detail-cover">
+                            {selectedCollectionSummary.coverPhoto
+                              ? <img src={selectedCollectionSummary.coverPhoto} alt="" />
+                              : <Heart size={30} />}
                           </div>
-
+                          <div className="collection-detail-copy">
+                            <span className="collection-detail-eyebrow">LIFE CHAPTER</span>
+                            <h2>{selectedCollection.name}</h2>
+                            <p>{selectedCollection.description || 'A chapter of your story.'}</p>
+                            <div className="collection-detail-meta">
+                              <span>{selectedCollectionSummary.years}</span>
+                              <span>{selectedCollectionSummary.count} memories</span>
+                            </div>
+                          </div>
                           <button
-                            className="text-button"
+                            className="collection-detail-back"
                             onClick={() => setSelectedCollection(null)}
                           >
                             <ArrowLeft size={15} />
-                              All chapters
+                            All chapters
                           </button>
-                        </div>
+                        </section>
                       )}
 
                       {!selectedCollection ? (
@@ -1667,9 +1696,15 @@ export default function App({ user, onLogout, onLock }) {
                         )
                       ) : (
                         <div className="collection-detail">
-                          <h3 className="section-heading">
-                            Memories in this chapter
-                          </h3>
+                          <div className="collection-detail-section-heading">
+                            <div>
+                              <span>THE MOMENTS</span>
+                              <h3>Memories in this chapter</h3>
+                            </div>
+                            <span className="collection-detail-count">
+                              {(selectedCollection.memoryIds || []).length}
+                            </span>
+                          </div>
 
                           <div className="memory-grid">
                             {memories
@@ -1703,9 +1738,12 @@ export default function App({ user, onLogout, onLock }) {
                               ))}
                           </div>
 
-                          <h3 className="section-heading">
-                            Add memories
-                          </h3>
+                          <div className="collection-detail-section-heading collection-picker-heading">
+                            <div>
+                              <span>GROW THIS CHAPTER</span>
+                              <h3>Add memories</h3>
+                            </div>
+                          </div>
 
                           <div className="memory-picker">
                             {memories
@@ -1838,6 +1876,7 @@ export default function App({ user, onLogout, onLock }) {
 
                       <ProfilePosts
                         ownerId={ownerId}
+                        profile={profile}
                         refreshTrigger={profilePostsRefreshTrigger}
                         onCountChange={setProfilePostCount}
                       />
@@ -2124,8 +2163,20 @@ function PhotoActionScreen({
 
 function MemoryCard({ item, onEdit, onDelete, footer }) {
   return (
-    <article className="memory-card">
-      <div className="memory-image">
+    <article className={`memory-card ${footer ? 'collection-memory-card' : ''}`}>
+      <div
+        className="memory-image memory-image-open"
+        role="button"
+        tabIndex={0}
+        aria-label={`Edit ${item.title || 'memory details'}`}
+        onClick={onEdit}
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onEdit();
+          }
+        }}
+      >
         {item.photo ? (
           <img src={item.photo} alt={item.title} />
         ) : (
@@ -2135,11 +2186,11 @@ function MemoryCard({ item, onEdit, onDelete, footer }) {
         )}
 
         <div className="memory-actions">
-          <button onClick={onEdit} aria-label="Edit memory">
+          <button onClick={event => { event.stopPropagation(); onEdit(); }} aria-label="Edit memory">
             <Pencil size={16} />
           </button>
 
-          <button onClick={onDelete} aria-label="Delete memory">
+          <button onClick={event => { event.stopPropagation(); onDelete(); }} aria-label="Delete memory">
             <Trash2 size={16} />
           </button>
         </div>

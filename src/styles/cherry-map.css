@@ -37,6 +37,12 @@
   z-index: 1;
 }
 
+.map-geocoding-hint {
+  margin: -10px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
 /* Cherry map markers */
 
 .cherry-map-marker {

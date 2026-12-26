@@ -14,7 +14,8 @@ import {
   LogOut,
   Lock,
   Download,
-  Upload
+  Upload,
+  LoaderCircle
 } from 'lucide-react';
 
 import { createEncryptedBackup } from '../services/backupService';
@@ -45,12 +46,13 @@ function readPreferences() {
   }
 }
 
-function Toggle({ checked, onChange }) {
+function Toggle({ checked, onChange, label }) {
   return (
     <label className="cherry-settings-toggle">
       <input
         type="checkbox"
         checked={checked}
+        aria-label={label}
         onChange={event => onChange(event.target.checked)}
       />
       <span />
@@ -299,15 +301,29 @@ export default function Settings({
 
       <div className="cherry-settings-intro">
         <span className="cherry-settings-eyebrow">
-          YOUR PERSONAL SPACE
+          YOUR SPACE, YOUR WAY
         </span>
 
         <h2>Settings</h2>
 
-        <p>Make CHERRY feel like your own.</p>
+        <p>Manage your profile, privacy, notifications, and saved collection.</p>
+        <div className="cherry-settings-overview" aria-label="Your CHERRY collection">
+          <div>
+            <strong>{memories.length}</strong>
+            <span>Memories</span>
+          </div>
+          <div>
+            <strong>{notes.length}</strong>
+            <span>Notes</span>
+          </div>
+          <div>
+            <strong>{collections.length}</strong>
+            <span>Chapters</span>
+          </div>
+        </div>
       </div>
 
-      <section className="cherry-settings-section">
+      <section className="cherry-settings-section cherry-settings-account-section">
         <div className="cherry-settings-section-heading">
           <span>ACCOUNT</span>
         </div>
@@ -334,11 +350,12 @@ export default function Settings({
           <Toggle
             checked={Boolean(profile?.isPrivate)}
             onChange={updatePrivacy}
+            label="Keep my profile private"
           />
         </SettingsRow>
       </section>
 
-      <section className="cherry-settings-section">
+      <section className="cherry-settings-section cherry-settings-notifications-section">
         <div className="cherry-settings-section-heading">
           <span>NOTIFICATIONS</span>
         </div>
@@ -351,6 +368,7 @@ export default function Settings({
           <Toggle
             checked={preferences.likes}
             onChange={value => updatePreference('likes', value)}
+            label="Likes notification preference"
           />
         </SettingsRow>
 
@@ -363,6 +381,7 @@ export default function Settings({
           <Toggle
             checked={preferences.comments}
             onChange={value => updatePreference('comments', value)}
+            label="Comments notification preference"
           />
         </SettingsRow>
 
@@ -375,6 +394,7 @@ export default function Settings({
           <Toggle
             checked={preferences.reminders}
             onChange={value => updatePreference('reminders', value)}
+            label="Memory reminders preference"
           />
         </SettingsRow>
 
@@ -384,7 +404,7 @@ export default function Settings({
         </p>
       </section>
 
-      <section className="cherry-settings-section">
+      <section className="cherry-settings-section cherry-settings-appearance-section">
         <div className="cherry-settings-section-heading">
           <span>APPEARANCE</span>
         </div>
@@ -402,131 +422,109 @@ export default function Settings({
         </p>
       </section>
 
-      <section className="cherry-settings-section">
+      <section className="cherry-settings-section cherry-settings-data-section">
         <div className="cherry-settings-section-heading">
           <span>DATA & STORAGE</span>
         </div>
 
         <div className="cherry-settings-data-grid">
           <div>
-            <Database size={19} />
+            <span className="cherry-settings-stat-icon"><Database size={17} /></span>
             <strong>{memories.length}</strong>
             <span>Memories</span>
           </div>
 
           <div>
-            <Database size={19} />
+            <span className="cherry-settings-stat-icon"><Database size={17} /></span>
             <strong>{notes.length}</strong>
             <span>Notes</span>
           </div>
 
           <div>
-            <Database size={19} />
+            <span className="cherry-settings-stat-icon"><Database size={17} /></span>
             <strong>{collections.length}</strong>
-            <span>Collections</span>
+            <span>Chapters</span>
           </div>
         </div>
 
-        <div className="cherry-settings-note">
-          <strong>Encrypted Backup</strong>
-          <p>
-            Create a protected copy of your CHERRY collection
-            that you can restore on another device.
-          </p>
+        <div className="cherry-settings-storage-grid">
+          <div className="cherry-settings-storage-card">
+            <span className="cherry-settings-storage-icon"><Download size={18} /></span>
+            <h3>Encrypted backup</h3>
+            <p>Create a protected copy of your CHERRY collection for another device.</p>
+
+            <label htmlFor="cherry-backup-recovery-key">CHERRY recovery key</label>
+            <input
+              id="cherry-backup-recovery-key"
+              type="password"
+              value={recoveryKey}
+              onChange={event => setRecoveryKey(event.target.value)}
+              placeholder="Enter your recovery key"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={backupBusy || restoreBusy}
+            />
+
+            <button
+              type="button"
+              className="cherry-settings-action cherry-settings-action-primary"
+              onClick={handleBackupDownload}
+              disabled={backupBusy || restoreBusy}
+            >
+              {backupBusy ? <LoaderCircle size={17} className="editor-spinner" /> : <Download size={17} />}
+              {backupBusy ? 'Creating backup...' : 'Download backup'}
+            </button>
+            <small>Keep the recovery key separate from the backup file.</small>
+          </div>
+
+          <div className="cherry-settings-storage-card">
+            <span className="cherry-settings-storage-icon restore"><Upload size={18} /></span>
+            <h3>Restore a backup</h3>
+            <p>Restore your collection on a new, empty device profile.</p>
+
+            <label htmlFor="cherry-restore-file">CHERRY backup file</label>
+            <input
+              id="cherry-restore-file"
+              type="file"
+              accept=".cherry,application/octet-stream"
+              onChange={event => setBackupFile(event.target.files?.[0] || null)}
+              disabled={restoreBusy || backupBusy}
+            />
+
+            {backupFile && (
+              <p className="cherry-settings-selected-file">Selected: {backupFile.name}</p>
+            )}
+
+            <label htmlFor="cherry-restore-pin">New device 4-digit PIN</label>
+            <input
+              id="cherry-restore-pin"
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              value={destinationPin}
+              onChange={event =>
+                setDestinationPin(event.target.value.replace(/\D/g, '').slice(0, 4))
+              }
+              placeholder="Enter your new device PIN"
+              autoComplete="off"
+              disabled={restoreBusy || backupBusy}
+            />
+
+            <button
+              type="button"
+              className="cherry-settings-action cherry-settings-action-secondary"
+              onClick={handleBackupRestore}
+              disabled={restoreBusy || backupBusy}
+            >
+              {restoreBusy ? <LoaderCircle size={17} className="editor-spinner" /> : <Upload size={17} />}
+              {restoreBusy ? 'Restoring backup...' : 'Restore backup'}
+            </button>
+            <small>Restore requires an empty destination. It won’t merge with existing data.</small>
+          </div>
         </div>
-
-        <label htmlFor="cherry-backup-recovery-key">
-          CHERRY recovery key
-        </label>
-
-        <input
-          id="cherry-backup-recovery-key"
-          type="password"
-          value={recoveryKey}
-          onChange={event => setRecoveryKey(event.target.value)}
-          placeholder="Enter your recovery key"
-          autoComplete="off"
-          spellCheck={false}
-          disabled={backupBusy || restoreBusy}
-        />
-
-        <button
-          type="button"
-          className="cherry-settings-link"
-          onClick={handleBackupDownload}
-          disabled={backupBusy || restoreBusy}
-        >
-          <Download size={17} />
-          {backupBusy ? 'Creating backup...' : 'Download encrypted backup'}
-        </button>
-
-        <p className="cherry-settings-note">
-          Keep your recovery key private and store it separately
-          from your backup file.
-        </p>
-
-        <div className="cherry-settings-note">
-          <strong>Restore Encrypted Backup</strong>
-          <p>
-            Restore your protected CHERRY collection on a new,
-            empty device profile.
-          </p>
-        </div>
-
-        <label htmlFor="cherry-restore-file">
-          Select CHERRY backup file
-        </label>
-
-        <input
-          id="cherry-restore-file"
-          type="file"
-          accept=".cherry,application/octet-stream"
-          onChange={event => setBackupFile(event.target.files?.[0] || null)}
-          disabled={restoreBusy || backupBusy}
-        />
-
-        {backupFile && (
-          <p className="cherry-settings-note">
-            Selected: {backupFile.name}
-          </p>
-        )}
-
-        <label htmlFor="cherry-restore-pin">
-          New device 4-digit PIN
-        </label>
-
-        <input
-          id="cherry-restore-pin"
-          type="password"
-          inputMode="numeric"
-          maxLength={4}
-          value={destinationPin}
-          onChange={event =>
-            setDestinationPin(event.target.value.replace(/\D/g, '').slice(0, 4))
-          }
-          placeholder="Enter your new device PIN"
-          autoComplete="off"
-          disabled={restoreBusy || backupBusy}
-        />
-
-        <button
-          type="button"
-          className="cherry-settings-link"
-          onClick={handleBackupRestore}
-          disabled={restoreBusy || backupBusy}
-        >
-          <Upload size={17} />
-          {restoreBusy ? 'Restoring backup...' : 'Restore encrypted backup'}
-        </button>
-
-        <p className="cherry-settings-note">
-          Restore requires an empty destination database. It does not
-          merge with or overwrite an existing collection. Never share
-          your recovery key or PIN.
-        </p>
       </section>
 
-      <section className="cherry-settings-section">
+      <section className="cherry-settings-section cherry-settings-about-section">
         <div className="cherry-settings-section-heading">
           <span>ABOUT</span>
         </div>
@@ -567,9 +565,8 @@ export default function Settings({
 
         <button
           type="button"
-          className="cherry-logout-button"
+          className="cherry-logout-button cherry-logout-danger"
           onClick={handleLogout}
-          style={{ marginTop: '12px' }}
         >
           <span className="cherry-logout-icon">
             <LogOut size={19} />

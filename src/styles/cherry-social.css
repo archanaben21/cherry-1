@@ -141,6 +141,19 @@
   border-color: var(--teal);
 }
 
+.social-photo-button:disabled,
+.social-post-button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+.social-photo-helper {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
 .social-photo-button input {
   display: none;
 }

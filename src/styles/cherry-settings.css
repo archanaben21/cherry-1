@@ -493,6 +493,344 @@
   }
 }
 
+/* Settings page visual refresh */
+.cherry-settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 900px;
+  padding: 4px 0 42px;
+  color: #30362e;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.cherry-settings-intro {
+  margin: 0 0 3px;
+  padding: clamp(20px, 4vw, 30px);
+  border: 1px solid #e6e2d7;
+  border-radius: 22px;
+  background: linear-gradient(120deg, #f1f1e7 0%, #fffdf8 72%);
+  box-shadow: 0 8px 24px rgba(43, 52, 40, .045);
+}
+
+.cherry-settings-eyebrow {
+  margin-bottom: 7px;
+  color: #78866e;
+  font-size: 9px;
+  letter-spacing: 1.4px;
+}
+
+.cherry-settings-intro h2 {
+  margin: 0 0 5px;
+  color: #30362e;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(25px, 4vw, 32px);
+  font-weight: 500;
+}
+
+.cherry-settings-intro p {
+  color: #77776d;
+  font-size: 12px;
+}
+
+.cherry-settings-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 510px;
+  margin-top: 17px;
+}
+
+.cherry-settings-overview > div {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid #e2e4d9;
+  border-radius: 11px;
+  background: rgba(255, 253, 248, .82);
+}
+
+.cherry-settings-overview strong {
+  color: #526b50;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 19px;
+  font-weight: 500;
+}
+
+.cherry-settings-overview span {
+  color: #77776d;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.cherry-settings-section,
+.cherry-logout-section {
+  margin: 0;
+  padding: clamp(16px, 3vw, 23px);
+  border: 1px solid #e6e2d7;
+  border-radius: 18px;
+  background: #fffdf8;
+  box-shadow: 0 6px 20px rgba(43, 52, 40, .04);
+}
+
+.cherry-settings-section-heading {
+  margin-bottom: 8px;
+  color: #78866e;
+  font-size: 9px;
+  letter-spacing: 1.3px;
+}
+
+.cherry-settings-row {
+  gap: 12px;
+  min-height: 66px;
+  padding: 11px 0;
+  border-color: #ecebe3;
+}
+
+.cherry-settings-row-copy strong {
+  margin-bottom: 3px;
+  color: #30362e;
+  font-size: 12px;
+}
+
+.cherry-settings-row-copy small {
+  color: #77776d;
+  font-size: 10px;
+}
+
+.cherry-settings-icon {
+  width: 39px;
+  height: 39px;
+  color: #536b50;
+  border: 1px solid #e2e4d9;
+  border-radius: 12px;
+  background: #f1f1e7;
+}
+
+.cherry-settings-icon.teal,
+.cherry-settings-icon.aquatic {
+  color: #607d77;
+  border-color: #dfe8e2;
+  background: #edf2ed;
+}
+
+.cherry-settings-link {
+  min-height: 34px;
+  padding: 0 11px;
+  color: #526b50;
+  border: 1px solid #dfe3d6;
+  border-radius: 999px;
+  background: #f1f1e7;
+  font-size: 10px;
+}
+
+.cherry-settings-link:hover { background: #e8eadf; }
+.cherry-settings-link:disabled { opacity: .58; cursor: wait; }
+
+.cherry-settings-note {
+  margin-top: 10px;
+  padding: 10px 12px;
+  color: #77776d;
+  border: 1px solid #ecebe3;
+  border-radius: 11px;
+  background: #f8f7f1;
+  font-size: 10px;
+}
+
+.cherry-settings-version {
+  padding: 6px 10px;
+  color: #536b50;
+  border: 1px solid #dfe3d6;
+  border-radius: 999px;
+  background: #f1f1e7;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.cherry-settings-data-grid {
+  gap: 9px;
+  margin: 11px 0 17px;
+}
+
+.cherry-settings-data-grid > div {
+  gap: 3px;
+  padding: 12px 8px;
+  border-color: #e6e7dc;
+  border-radius: 13px;
+  background: #f8f7f1;
+}
+
+.cherry-settings-data-grid .cherry-settings-stat-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  margin-bottom: 3px;
+  place-items: center;
+  color: #526b50;
+  border-radius: 9px;
+  background: #e8eadf;
+}
+
+.cherry-settings-data-grid .cherry-settings-stat-icon svg { margin: 0; }
+.cherry-settings-data-grid strong { margin: 0; color: #30362e; font-size: 20px; }
+.cherry-settings-data-grid span:not(.cherry-settings-stat-icon) { font-size: 8px; }
+
+.cherry-settings-storage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cherry-settings-storage-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #e6e7dc;
+  border-radius: 14px;
+  background: #faf9f3;
+}
+
+.cherry-settings-storage-icon {
+  display: grid;
+  width: 35px;
+  height: 35px;
+  place-items: center;
+  color: #526b50;
+  border-radius: 11px;
+  background: #e8eadf;
+}
+
+.cherry-settings-storage-icon.restore {
+  color: #607d77;
+  background: #eaf0eb;
+}
+
+.cherry-settings-storage-card h3 {
+  margin: 1px 0 -5px;
+  color: #30362e;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.cherry-settings-storage-card > p {
+  margin: 0 0 3px;
+  color: #77776d;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.cherry-settings-storage-card > label {
+  margin-top: 3px;
+  color: #596052;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.cherry-settings-storage-card > input {
+  width: 100%;
+  min-height: 39px;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  color: #30362e;
+  border: 1px solid #e1e3d8;
+  border-radius: 10px;
+  background: #fffdf8;
+  font-size: 11px;
+}
+
+.cherry-settings-storage-card > input[type="file"] {
+  padding: 7px;
+  font-size: 9px;
+}
+
+.cherry-settings-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  margin-top: 3px;
+  padding: 0 12px;
+  border: 1px solid #526b50;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cherry-settings-action-primary { color: #fffdf8; background: #526b50; }
+.cherry-settings-action-primary:hover { background: #40583f; }
+.cherry-settings-action-secondary { color: #526b50; background: #e8eadf; }
+.cherry-settings-action-secondary:hover { background: #dfe3d6; }
+.cherry-settings-action:disabled { opacity: .6; cursor: wait; }
+
+.cherry-settings-storage-card > small {
+  color: #77776d;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.cherry-settings-selected-file {
+  padding: 8px 9px;
+  border: 1px solid #e2e4d9;
+  border-radius: 9px;
+  background: #fffdf8;
+  overflow-wrap: anywhere;
+}
+
+.cherry-logout-section .cherry-settings-section-heading { color: #78866e; }
+
+.cherry-logout-button {
+  gap: 11px;
+  padding: 11px;
+  color: #526b50;
+  border-color: #e6e7dc;
+  border-radius: 13px;
+  background: #faf9f3;
+}
+
+.cherry-logout-button:hover { border-color: #cbd4c4; background: #f1f1e7; }
+.cherry-logout-icon { width: 36px; height: 36px; color: #526b50; background: #e8eadf; }
+.cherry-logout-button strong { font-size: 11px; }
+.cherry-logout-button small { font-size: 9px; }
+.cherry-logout-button.cherry-logout-danger { color: #9c5260; }
+.cherry-logout-button.cherry-logout-danger .cherry-logout-icon { color: #9c5260; background: #f3e5e6; }
+
+.cherry-settings-footer {
+  gap: 4px;
+  padding: 15px 10px 0;
+  color: #84877b;
+  font-size: 10px;
+}
+
+.cherry-settings-footer svg { color: #526b50; }
+.cherry-settings-footer strong { color: #526b50; font-size: 12px; letter-spacing: 2px; }
+.cherry-settings-footer span { font-size: 8px; letter-spacing: 1.2px; }
+
+@media (max-width: 650px) {
+  .cherry-settings-page { gap: 10px; padding: 0 0 28px; }
+  .cherry-settings-intro { padding: 17px; border-radius: 16px; }
+  .cherry-settings-intro h2 { font-size: 25px; }
+  .cherry-settings-overview { gap: 5px; margin-top: 13px; }
+  .cherry-settings-overview > div { flex-direction: column; gap: 0; padding: 7px 8px; }
+  .cherry-settings-overview strong { font-size: 17px; }
+  .cherry-settings-overview span { font-size: 8px; }
+  .cherry-settings-section, .cherry-logout-section { padding: 14px; border-radius: 15px; }
+  .cherry-settings-storage-grid { grid-template-columns: 1fr; }
+  .cherry-settings-storage-card { padding: 13px; }
+  .cherry-settings-row { gap: 9px; }
+  .cherry-settings-row-copy small { max-width: 220px; }
+  .cherry-settings-toggle { width: 40px; height: 23px; }
+  .cherry-settings-toggle span::before { width: 17px; height: 17px; }
+  .cherry-settings-toggle input:checked + span::before { transform: translateX(17px); }
+}
+
 
 /* =========================================
    CHERRY SETTINGS - THEME SELECTOR

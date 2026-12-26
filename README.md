@@ -390,9 +390,13 @@ Add:
 ```env
 VITE_SUPABASE_URL=your_supabase_project_url
 VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
+VITE_GEOAPIFY_API_KEY=your_geoapify_api_key
 ```
 
-Replace the example values with the appropriate Supabase project values.
+Replace the example values with the appropriate service values. The Geoapify key
+provides city and country labels for map coordinates. Restrict its allowed
+website origins and usage quota in Geoapify. Geoapify attribution is shown on
+the map.
 
 Do not commit `.env.local` or expose private service-role keys.
 

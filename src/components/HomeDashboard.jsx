@@ -54,6 +54,7 @@ export default function HomeDashboard({
   search = '',
   setSearch = () => {},
   onNavigate = () => {},
+  onOpenMemory = () => {},
   onAddMemory = () => {},
   onTakePhoto,
   onAddNote,
@@ -258,8 +259,7 @@ export default function HomeDashboard({
   }
 
   function openMemory(item) {
-    // Open the Explore page where saved memories can be viewed.
-    onNavigate('explore');
+    onOpenMemory(item);
   }
 
   return (
@@ -326,7 +326,12 @@ export default function HomeDashboard({
           <button
             type="button"
             className="cherry-home-highlight-card highlight-on-this-day"
-            onClick={() => onNavigate('explore')}
+            onClick={() => onThisDayMemories.length
+              ? openMemory(onThisDayMemories[0])
+              : onNavigate('explore')}
+            aria-label={onThisDayMemories.length
+              ? `Open memory: ${onThisDayMemories[0].title || 'On this day'}`
+              : 'Explore memories'}
           >
             <strong>On this day</strong>
             <span className="cherry-home-highlight-detail">

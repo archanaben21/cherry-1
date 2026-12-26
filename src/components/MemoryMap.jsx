@@ -19,6 +19,7 @@ import {
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { photoLibraryService } from '../services/photoLibraryService';
+import { reverseGeocodeCityCountry } from '../services/reverseGeocodingService';
 
 function FitMarkers({ points }) {
   const map = useMap();
@@ -105,6 +106,8 @@ export default function MemoryMap({
   const [photos, setPhotos] = useState([]);
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [photoLoadError, setPhotoLoadError] = useState('');
+  const [cityCountryByCoordinate, setCityCountryByCoordinate] = useState({});
+  const [geocodingError, setGeocodingError] = useState('');
 
   // Load imported photos without changing memory records.
   useEffect(() => {
@@ -191,14 +194,55 @@ export default function MemoryMap({
     [memoryPoints, photoPoints]
   );
 
+  useEffect(() => {
+    let cancelled = false;
+    const coordinates = [...new Map(allPoints.map(item => {
+      const key = `${Number(item.latitude).toFixed(5)},${Number(item.longitude).toFixed(5)}`;
+      return [key, { key, latitude: item.latitude, longitude: item.longitude }];
+    })).values()];
+
+    async function resolveLocations() {
+      let foundLabel = false;
+      let gotEmptyResult = false;
+
+      for (const point of coordinates) {
+        if (cancelled) return;
+        const result = await reverseGeocodeCityCountry(point.latitude, point.longitude);
+        if (result.error && result.error !== 'no-result') {
+          if (!cancelled) setGeocodingError(result.error);
+          return;
+        }
+        if (result.error === 'no-result') gotEmptyResult = true;
+        if (result.label && !cancelled) {
+          foundLabel = true;
+          setCityCountryByCoordinate(previous => ({
+            ...previous,
+            [point.key]: result.label
+          }));
+        }
+      }
+
+      if (!cancelled && gotEmptyResult && !foundLabel) {
+        setGeocodingError('no-result');
+      }
+    }
+
+    void resolveLocations();
+    return () => { cancelled = true; };
+  }, [allPoints]);
+
+  function getLocationName(item) {
+    const coordinateKey = `${Number(item.latitude).toFixed(5)},${Number(item.longitude).toFixed(5)}`;
+    return cityCountryByCoordinate[coordinateKey] ||
+      item.locationName?.trim() || item.location?.trim() ||
+      `${Number(item.latitude).toFixed(4)}, ${Number(item.longitude).toFixed(4)}`;
+  }
+
   const locations = useMemo(() => {
     const groups = new Map();
 
     allPoints.forEach(item => {
-      const name = item.type === 'photo'
-        ? item.locationName?.trim() ||
-          `${Number(item.latitude).toFixed(4)}, ${Number(item.longitude).toFixed(4)}`
-        : item.location?.trim() || 'Unknown location';
+      const name = getLocationName(item);
 
       const key = createLocationKey(name);
 
@@ -221,7 +265,7 @@ export default function MemoryMap({
     return Array.from(groups.values()).sort((a, b) =>
       a.name.localeCompare(b.name)
     );
-  }, [allPoints]);
+  }, [allPoints, cityCountryByCoordinate]);
 
   const activeLocation = locations.find(
     location => location.key === selectedLocation
@@ -280,7 +324,7 @@ export default function MemoryMap({
           className="memory-map"
         >
           <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors | Powered by <a href="https://www.geoapify.com/">Geoapify</a>'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
 
@@ -292,13 +336,13 @@ export default function MemoryMap({
               eventHandlers={{
                 click: () => {
                   setSelectedLocation(
-                    createLocationKey(memory.location)
+                    createLocationKey(getLocationName(memory))
                   );
                 }
               }}
             >
               <Popup>
-                <strong>{memory.location || 'Saved memory'}</strong>
+                <strong>{getLocationName(memory)}</strong>
                 <br />
                 {memory.title || 'Untitled memory'}
                 {memory.date && (
@@ -318,10 +362,7 @@ export default function MemoryMap({
               icon={photoIcon}
               eventHandlers={{
                 click: () => {
-                  const name = photo.locationName?.trim() ||
-                    `${Number(photo.latitude).toFixed(4)}, ${Number(photo.longitude).toFixed(4)}`;
-
-                  setSelectedLocation(createLocationKey(name));
+                  setSelectedLocation(createLocationKey(getLocationName(photo)));
                 }
               }}
             >
@@ -341,7 +382,7 @@ export default function MemoryMap({
                   />
 
                   <strong>
-                    {photo.locationName || 'Photo location'}
+                    {getLocationName(photo)}
                   </strong>
 
                   <p style={{ margin: '5px 0' }}>
@@ -370,6 +411,25 @@ export default function MemoryMap({
           <FitMarkers points={allPoints} />
         </MapContainer>
       </div>
+
+      {!import.meta.env.VITE_GEOAPIFY_API_KEY && allPoints.length > 0 && (
+        <p className="map-geocoding-hint" role="status">
+          Add VITE_GEOAPIFY_API_KEY to .env.local to show city and country names.
+        </p>
+      )}
+      {geocodingError && (
+        <p className="map-geocoding-hint" role="status">
+          {geocodingError === 'key-rejected'
+            ? 'Geoapify rejected the API key. Check that it is correct and allowed for this app origin.'
+            : geocodingError === 'network-error'
+              ? 'Could not reach Geoapify. Check your internet connection and reload the map.'
+              : geocodingError === 'missing-key'
+                ? 'Restart CHERRY after adding the Geoapify key to .env.local.'
+                : geocodingError === 'no-result'
+                  ? 'Geoapify returned no city or country for these coordinates.'
+                : 'Geoapify is temporarily unavailable. Try reloading the map.'}
+        </p>
+      )}
 
       {photoLoadError && (
         <p className="map-photo-error" role="status">
@@ -626,8 +686,7 @@ export default function MemoryMap({
 
             <p>
               <MapPin size={14} />{' '}
-              {selectedPhoto.locationName ||
-                `${selectedPhoto.latitude}, ${selectedPhoto.longitude}`}
+              {getLocationName(selectedPhoto)}
             </p>
           </div>
         </div>
